@@ -1831,6 +1831,11 @@ hr {
   gap: 10px;
   padding: 8px 16px 12px;
 }
+.skill-form-hint {
+  width: 100%;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
 .skill-empty {
   text-align: center;
   color: var(--text-faint);

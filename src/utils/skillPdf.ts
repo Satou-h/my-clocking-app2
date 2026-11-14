@@ -106,25 +106,26 @@ export async function buildSkillSheetPdf(
   p.vline(tx + certNameW * 2 + dateW, certY + hH, certY + certH, C.line, 0.5);
   p.rect(M.l, certY, RIGHT - M.l, certH, { stroke: C.lineStrong, bw: 0.7 });
 
-  // ── 開発経験（言語を3列・DBを1列） ───────────────────────────────────────
-  const DB_CAT = 'データベース';
-  const nonDB = entries.filter(e => e.category !== DB_CAT);
-  const dbSkills = entries.filter(e => e.category === DB_CAT);
-  const per = Math.ceil(nonDB.length / 3) || 1;
-  const skillCols = [nonDB.slice(0, per), nonDB.slice(per, per * 2), nonDB.slice(per * 2), dbSkills];
-  const skillRows = Math.max(...skillCols.map(c => c.length), 2);
+  // ── 開発経験（スキル表のカテゴリごとに4列。見出しと中身をそろえる） ─────────
+  // 「プログラミング言語」「フレームワーク/ライブラリ」「データベース」はそれぞれの列、
+  // 「OS/インフラ」「ツール/その他」と自分で入れたカテゴリは最後の列に出す
+  const LANG_CAT = 'プログラミング言語', FW_CAT = 'フレームワーク/ライブラリ', DB_CAT = 'データベース';
+  const skillCols: [string, SkillEntry[]][] = [
+    ['言語', entries.filter(e => e.category === LANG_CAT)],
+    ['フレームワーク', entries.filter(e => e.category === FW_CAT)],
+    ['DB', entries.filter(e => e.category === DB_CAT)],
+    ['OS・ツール・その他', entries.filter(e => ![LANG_CAT, FW_CAT, DB_CAT].includes(e.category))],
+  ];
+  const skillRows = Math.max(...skillCols.map(([, c]) => c.length), 2);
   const expW = 58, skillNameW = (tw - expW * 4) / 4;
   const skillY = certY + certH + gap;
   const skillH = hH + rowH * skillRows;
   drawBand(p, '開発経験', skillY, skillH, bandW);
-  drawHeadRow(p, tx, skillY, hH, [
-    ['言語', skillNameW], ['経験年数', expW], ['言語', skillNameW], ['経験年数', expW],
-    ['言語', skillNameW], ['経験年数', expW], ['DB', skillNameW], ['経験年数', expW],
-  ]);
+  drawHeadRow(p, tx, skillY, hH, skillCols.flatMap(([label]) => [[label, skillNameW], ['経験年数', expW]] as [string, number][]));
   for (let r = 0; r < skillRows; r++) {
     const y = skillY + hH + rowH * r;
     if (r > 0) p.hline(tx, RIGHT, y, C.line, 0.45);
-    skillCols.forEach((col, k) => {
+    skillCols.forEach(([, col], k) => {
       const e = col[r];
       if (!e) return;
       const x = tx + (skillNameW + expW) * k;
@@ -132,9 +133,10 @@ export async function buildSkillSheetPdf(
       p.cell(p.fit(e.experienceYears, 7.5, expW - 8), x + skillNameW, y, expW, rowH, 7.5, C.ink, 'center');
     });
   }
+  // カテゴリの境目は保有資格の左右の境目と同じ濃い線
   for (let k = 0; k < 4; k++) {
     const x = tx + (skillNameW + expW) * k;
-    if (k > 0) p.vline(x, skillY + hH, skillY + skillH, k === 3 ? C.lineStrong : C.line, k === 3 ? 0.6 : 0.5);
+    if (k > 0) p.vline(x, skillY + hH, skillY + skillH, C.lineStrong, 0.6);
     p.vline(x + skillNameW, skillY + hH, skillY + skillH, C.line, 0.5);
   }
   p.rect(M.l, skillY, RIGHT - M.l, skillH, { stroke: C.lineStrong, bw: 0.7 });
@@ -180,8 +182,7 @@ export async function buildWorkHistoryPdf(
     { key: 'work', label: '業務内容', w: 150 },
     { key: 'machine', label: '機種', w: 36 },
     { key: 'os', label: 'OS', w: 64 },
-    { key: 'lang1', label: '言語', w: 70 },
-    { key: 'lang2', label: '言語', w: 70 },
+    { key: 'lang', label: '言語', w: 84 },
     { key: 'db', label: 'DB', w: 66 },
     { key: 'tools', label: '主要ツール', w: 92 },
     { key: 'role', label: '役割', w: 38 },
@@ -228,11 +229,9 @@ export async function buildWorkHistoryPdf(
   newPage();
   for (const e of rows) {
     const langs = lines(e.languages);
-    const lang1 = langs.filter((_, i) => i % 2 === 0);
-    const lang2 = langs.filter((_, i) => i % 2 === 1);
     const os = lines(e.os), db = lines(e.db), tools = lines(e.tools);
     const proc = e.workProcess ? p.wrap(e.workProcess, fs, cw('process') - 12) : [];
-    const n = Math.max(2, lang1.length, os.length, db.length, tools.length, proc.length);
+    const n = Math.max(2, langs.length, os.length, db.length, tools.length, proc.length);
     const h = n * lineH + padY * 2;
 
     if (y + h > bottom && y > tY + hH) {
@@ -260,7 +259,7 @@ export async function buildWorkHistoryPdf(
     }
 
     // 一覧の項目（1行に1つ）
-    const list: [string, string[]][] = [['os', os], ['lang1', lang1], ['lang2', lang2], ['db', db], ['tools', tools]];
+    const list: [string, string[]][] = [['os', os], ['lang', langs], ['db', db], ['tools', tools]];
     for (const [k, items] of list) {
       items.forEach((s, i) => q.txt(q.fit(s, fs, cw(k) - 12), cx(k) + 6, base(i), fs, C.ink));
     }

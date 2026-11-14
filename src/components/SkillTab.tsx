@@ -399,6 +399,9 @@ export default function SkillTab() {
               {DEFAULT_CATEGORIES.map((c) => <option key={c} value={c} />)}
             </datalist>
           </div>
+          <p className="hint skill-form-hint">
+            スキルシートの開発経験では、「プログラミング言語」「フレームワーク/ライブラリ」「データベース」はそれぞれの列に、ほかのカテゴリは「OS・ツール・その他」の列に出ます。
+          </p>
           <div className="form-row">
             <label>スキル名</label>
             <input
