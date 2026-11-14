@@ -1497,6 +1497,20 @@ hr {
   margin-left: auto;
 }
 .date-tag-remove:hover { color: var(--danger-text); }
+/* 取得日ごとの理由。「その他」で入力する欄は次の行に全幅で出す */
+.date-entry { flex-wrap: wrap; }
+.form-row .date-entry .date-entry-reason-input {
+  flex: 1 1 100%;
+  order: 2;
+  min-height: 0;
+}
+/* 保存済みの一覧に出す、取得日ごとの理由 */
+.app-entry-reason {
+  margin: 0 0 2px 1em;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.app-doc-content .data-table .app-entry-reason { white-space: normal; }
 .no-dates {
   font-size: 13px;
   color: var(--text-faint);
@@ -1605,6 +1619,8 @@ hr {
     min-height: 36px;
     margin-left: 0;
   }
+  /* 理由は日付・区分の下の行に全幅で */
+  .form-row .date-entry .date-entry-reason { flex: 1 1 100%; order: 1; }
   .date-add-fields { flex-wrap: wrap; }
   .form-row .date-add-fields input { flex: 1 1 100%; }
   .form-row .date-add-fields select { flex: 1 1 0; min-width: 0; width: auto; }

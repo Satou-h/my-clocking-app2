@@ -11,7 +11,7 @@
  */
 import type { AttendanceRecord, PaidLeaveSettings, WorkSettings } from '../types/attendance';
 import type { TransportRecord } from '../types/transport';
-import { LEAVE_LABELS, calcLeaveDays } from '../types/application';
+import { LEAVE_LABELS, calcLeaveDays, leaveEntryReason } from '../types/application';
 import type { DocKey } from '../types/document';
 import { loadUserProfile, loadSkillEntries, loadCertifications, loadWorkHistory, sealTextOf } from './storage';
 import type { SealTexts } from './seal';
@@ -69,9 +69,10 @@ export function makeMonthPdfs(
         await printLeaveApplication({
           applicationDate: batch.applicationDate,
           name: reportName || batch.name,
-          dateEntries: entriesInMonth.map((e) => ({ date: e.date, leaveLabel: LEAVE_LABELS[e.leaveType] })),
+          dateEntries: entriesInMonth.map((e) => ({
+            date: e.date, leaveLabel: LEAVE_LABELS[e.leaveType], reason: leaveEntryReason(batch, e),
+          })),
           leaveDays: calcLeaveDays(entriesInMonth),
-          reason: batch.reason,
         }, p.employeeId, p.lastName, seals('leave'));
       }
     }

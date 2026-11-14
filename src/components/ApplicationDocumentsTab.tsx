@@ -9,8 +9,8 @@ import {
   type LateEarlyOccurrence,
 } from '../utils/completeness';
 import { loadName } from '../utils/workReport';
-import type { LeaveType, LeaveApplicationRecord, LateEarlyApplicationRecord } from '../types/application';
-import { LEAVE_LABELS, calcLeaveDays } from '../types/application';
+import type { LeaveType, LeaveDateEntry, LeaveApplicationRecord, LateEarlyApplicationRecord } from '../types/application';
+import { LEAVE_LABELS, calcLeaveDays, leaveEntryReason, summarizeLeaveReasons } from '../types/application';
 import type { AttendanceRecord, WorkSettings } from '../types/attendance';
 import { ATTENDANCE_TYPE_LABELS } from '../types/attendance';
 import Icon from './Icon';
@@ -22,7 +22,8 @@ interface Props {
 }
 
 type LateEarlyType = '遅刻' | '早退';
-type LeaveEntry = { date: string; leaveType: LeaveType };
+// 入力中の取得日。custom は理由の選択で「その他」を選んだ（まだ理由を入れていない）ことを覚えておくためだけに使い、保存しない
+type LeaveEntry = { date: string; leaveType: LeaveType; reason: string; custom?: boolean };
 
 const DOW_LABELS = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -86,9 +87,61 @@ function ReasonField({ value, onChange, options, placeholder }: ReasonFieldProps
   );
 }
 
-// 未保存の変更があるかを見るための比較用の文字列
-function leaveContent(r: Pick<LeaveApplicationRecord, 'applicationDate' | 'dateEntries' | 'reason'>): string {
-  return JSON.stringify([r.applicationDate, r.dateEntries.map((e) => [e.date, e.leaveType]), r.reason]);
+// 休暇の取得日ごとの理由の選択。候補にない理由は「その他」を選んで入力する
+const LEAVE_REASON_OPTIONS = LEAVE_REASONS.map(reasonText);
+const OTHER_REASON = '__other__';
+
+interface LeaveReasonSelectProps {
+  entry: LeaveEntry;
+  onChange: (reason: string, custom: boolean) => void;
+}
+
+function LeaveReasonSelect({ entry, onChange }: LeaveReasonSelectProps) {
+  const { reason, custom } = entry;
+  const preset = LEAVE_REASON_OPTIONS.includes(reason);
+  const selected = preset ? reason : custom || reason ? OTHER_REASON : '';
+
+  function select(value: string) {
+    if (value === OTHER_REASON) {
+      onChange(preset ? '' : reason, true);
+      return;
+    }
+    // 入力した理由を候補や空で置き換えるときは確認する
+    if (selected === OTHER_REASON && reason.trim() && !window.confirm(
+      value ? `入力した理由を「${value}」に置き換えますか？` : '入力した理由を消しますか？',
+    )) return;
+    onChange(value, false);
+  }
+
+  return (
+    <>
+      <select
+        className="date-entry-reason"
+        value={selected}
+        onChange={(e) => select(e.target.value)}
+        aria-label={`${fmtDateJp(entry.date)}の理由`}
+      >
+        <option value="">理由を選択</option>
+        {LEAVE_REASON_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value={OTHER_REASON}>その他（入力する）</option>
+      </select>
+      {selected === OTHER_REASON && (
+        <textarea
+          className="date-entry-reason-input"
+          value={reason}
+          onChange={(e) => onChange(e.target.value, true)}
+          placeholder="理由を入力してください"
+          rows={2}
+          aria-label={`${fmtDateJp(entry.date)}の理由（入力）`}
+        />
+      )}
+    </>
+  );
+}
+
+// 未保存の変更があるかを見るための比較用の文字列（理由は日ごと。日ごとの理由がない古い申請は申請全体の理由）
+function leaveContent(applicationDate: string, entries: LeaveDateEntry[], reason = ''): string {
+  return JSON.stringify([applicationDate, entries.map((e) => [e.date, e.leaveType, leaveEntryReason({ reason }, e)])]);
 }
 
 function lateEarlyContent(r: Omit<LateEarlyApplicationRecord, 'id' | 'name'>): string {
@@ -114,7 +167,6 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
   const [dateEntries, setDateEntries] = useState<LeaveEntry[]>([]);
   const [addingDate, setAddingDate] = useState(todayStr);
   const [addingType, setAddingType] = useState<LeaveType>('paid_leave');
-  const [reason, setReason] = useState('');
 
   // 遅早退申請
   const [lateEarlyApplications, setLateEarlyApplications] = useState<LateEarlyApplicationRecord[]>(loadLateEarlyApplications);
@@ -145,8 +197,9 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
   const leaveDays = calcLeaveDays(dateEntries);
   const editingLeave = leaveApplications.find((a) => a.id === editingLeaveId);
   const leaveDirty = editingLeave
-    ? leaveContent(editingLeave) !== leaveContent({ applicationDate, dateEntries, reason })
-    : dateEntries.length > 0 || reason.trim() !== '';
+    ? leaveContent(editingLeave.applicationDate, editingLeave.dateEntries, editingLeave.reason)
+      !== leaveContent(applicationDate, dateEntries)
+    : dateEntries.length > 0;
 
   // 申請済みの日（otherLeaveDates は編集中の申請を除く。編集中の申請は入力中の内容で数える）
   const appliedLeaveDates = new Set(leaveApplications.flatMap((a) => a.dateEntries.map((e) => e.date)));
@@ -171,7 +224,7 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
       return;
     }
     setDateEntries((prev) =>
-      [...prev, { date: addingDate, leaveType: addingType }].sort((a, b) =>
+      [...prev, { date: addingDate, leaveType: addingType, reason: '' }].sort((a, b) =>
         a.date.localeCompare(b.date),
       ),
     );
@@ -183,7 +236,7 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
         ...prev,
         ...targets
           .filter((r) => !prev.some((e) => e.date === r.date))
-          .map((r) => ({ date: r.date, leaveType: r.type as LeaveType })),
+          .map((r) => ({ date: r.date, leaveType: r.type as LeaveType, reason: '' })),
       ].sort((a, b) => a.date.localeCompare(b.date)),
     );
   }
@@ -198,21 +251,36 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
     );
   }
 
+  function updateEntryReason(date: string, reason: string, custom: boolean) {
+    setDateEntries((prev) =>
+      prev.map((e) => (e.date === date ? { ...e, reason, custom } : e)),
+    );
+  }
+
+  // すべての取得日に同じ理由を入れる。別の理由が入っている日があれば確認する
+  function setAllReasons(reason: string) {
+    const others = dateEntries.filter((e) => e.reason.trim() && e.reason !== reason);
+    if (others.length > 0 && !window.confirm(
+      `${others.map((e) => fmtDateJp(e.date)).join('、')}の理由も「${reason}」に置き換えますか？`,
+    )) return;
+    setDateEntries((prev) => prev.map((e) => ({ ...e, reason, custom: false })));
+  }
+
   function resetLeaveForm() {
     setEditingLeaveId(null);
     setApplicationDate(todayStr());
     setDateEntries([]);
-    setReason('');
   }
 
   function buildLeaveRecord(id: string): LeaveApplicationRecord {
+    const entries = dateEntries.map((e) => ({ date: e.date, leaveType: e.leaveType, reason: e.reason.trim() }));
     return {
       id,
       applicationDate,
       // 氏名はユーザー管理で設定された氏名（PDF にも出力時の氏名を印字する）
       name: loadName(),
-      dateEntries: dateEntries.map((e) => ({ date: e.date, leaveType: e.leaveType })),
-      reason,
+      dateEntries: entries,
+      reason: summarizeLeaveReasons(entries),
     };
   }
 
@@ -234,8 +302,10 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
     if (!confirmDiscard(leaveDirty)) return;
     setEditingLeaveId(record.id);
     setApplicationDate(record.applicationDate);
-    setDateEntries(record.dateEntries.map((e) => ({ ...e })));
-    setReason(record.reason);
+    // 日ごとの理由がない古い申請は、申請全体の理由を各日に入れて始める
+    setDateEntries(record.dateEntries.map((e) => ({
+      date: e.date, leaveType: e.leaveType, reason: leaveEntryReason(record, e),
+    })));
     window.scrollTo(0, 0);
   }
 
@@ -414,10 +484,15 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
                           <option key={k} value={k}>{LEAVE_LABELS[k]}</option>
                         ))}
                       </select>
+                      <LeaveReasonSelect
+                        entry={entry}
+                        onChange={(r, custom) => updateEntryReason(entry.date, r, custom)}
+                      />
                       <button
                         type="button"
                         className="date-tag-remove"
                         onClick={() => removeDate(entry.date)}
+                        aria-label={`${fmtDateJp(entry.date)}を外す`}
                       >×</button>
                     </div>
                   ))}
@@ -426,6 +501,27 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
                   )}
                 </div>
               </div>
+              {dateEntries.length > 1 && (
+                <div className="form-row form-row-top">
+                  <label>理由をまとめて選ぶ</label>
+                  <div className="reason-field">
+                    <div className="reason-presets">
+                      {LEAVE_REASONS.map((o) => {
+                        const text = reasonText(o);
+                        return (
+                          <button
+                            key={o}
+                            type="button"
+                            className={`reason-preset${dateEntries.every((e) => e.reason === text) ? ' active' : ''}`}
+                            onClick={() => setAllReasons(text)}
+                          >{o}</button>
+                        );
+                      })}
+                    </div>
+                    <span className="hint">押すと、すべての取得日の理由になります。日ごとに違う理由は、上の一覧で選んでください</span>
+                  </div>
+                </div>
+              )}
               <div className="form-row form-row-top">
                 <label>勤務表から追加</label>
                 <div className="pending-list">
@@ -481,15 +577,6 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
                 <label>取得日数</label>
                 <span className="leave-days-display">{leaveDays}日</span>
               </div>
-              <div className="form-row form-row-top">
-                <label>取得理由</label>
-                <ReasonField
-                  value={reason}
-                  onChange={setReason}
-                  options={LEAVE_REASONS}
-                  placeholder="取得理由を入力するか、下の候補から選んでください"
-                />
-              </div>
             </div>
 
             <div className="leave-app-actions">
@@ -525,9 +612,11 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
                           <td>
                             {b.dateEntries.map((e) => {
                               const issue = checkLeaveEntry(e, recordByDate.get(e.date));
+                              const entryReason = leaveEntryReason(b, e);
                               return (
                                 <div key={e.date}>
                                   {fmtDateJp(e.date)} {LEAVE_LABELS[e.leaveType]}
+                                  {entryReason && <div className="app-entry-reason">{entryReason}</div>}
                                   {issue && <div className="app-issue"><Icon name="alert" size={13} />{issue}</div>}
                                 </div>
                               );

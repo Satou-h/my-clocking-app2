@@ -39,7 +39,7 @@ import type { WeekReportData } from './pdf';
 import type { AttendanceRecord, AttendanceType, PaidLeaveSettings, WorkLocation } from '../types/attendance';
 import { DEFAULT_WORK_SETTINGS } from '../types/attendance';
 import type { TransportRecord } from '../types/transport';
-import type { LeaveApplicationRecord, LateEarlyApplicationRecord, LeaveType } from '../types/application';
+import type { LeaveApplicationRecord, LateEarlyApplicationRecord, LeaveDateEntry } from '../types/application';
 import type { SkillEntry, Certification, SkillSheetProfile, WorkHistoryEntry } from '../types/skill';
 import { DEFAULT_SKILL_SHEET_PROFILE } from '../types/skill';
 
@@ -311,8 +311,9 @@ const leave = define<LeaveApplicationRecord>({
   order: ['application_date', 'id'], keyCols: ['id'], conflict: 'id',
   items: loadLeaveApplications, setItems: saveLeaveApplications,
   to: (b) => {
-    const entries = arr<{ date: string; leaveType: LeaveType }>(b.dateEntries)
-      .map((e) => ({ date: e.date, leaveType: e.leaveType }));
+    // 日ごとの理由がない古い申請は reason を書かない（読むときに申請全体の理由を使う）
+    const entries = arr<LeaveDateEntry>(b.dateEntries)
+      .map((e) => ({ date: e.date, leaveType: e.leaveType, ...(typeof e.reason === 'string' ? { reason: e.reason } : {}) }));
     return {
       id: b.id,
       // 申請日は保存時に必須。空なのは古い形式で取り込んだデータだけなので、最初の取得日を申請日にする
@@ -326,7 +327,7 @@ const leave = define<LeaveApplicationRecord>({
     id: str(row.id),
     applicationDate: str(row.application_date),
     name: str(row.name),
-    dateEntries: arr<{ date: string; leaveType: LeaveType }>(row.date_entries),
+    dateEntries: arr<LeaveDateEntry>(row.date_entries),
     reason: str(row.reason),
   }),
 });

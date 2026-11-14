@@ -12,12 +12,31 @@ export function calcLeaveDays(entries: { leaveType: LeaveType }[]): number {
   return entries.reduce((sum, e) => sum + (e.leaveType === 'am_leave' || e.leaveType === 'pm_leave' ? 0.5 : 1), 0);
 }
 
+export interface LeaveDateEntry {
+  date: string;
+  leaveType: LeaveType;
+  // その日の取得理由。日ごとに理由を選べるようになる前に保存した申請にはない（申請全体の reason を使う）
+  reason?: string;
+}
+
 export interface LeaveApplicationRecord {
   id: string;
   applicationDate: string;
   name: string;
-  dateEntries: { date: string; leaveType: LeaveType }[];
+  dateEntries: LeaveDateEntry[];
+  // 申請全体の理由。日ごとの理由がない古い申請はこれを使う。
+  // 新しく保存するときは、日ごとの理由を「、」でつないだ文を入れる（以前の版のアプリ・転送でも理由が読めるように）
   reason: string;
+}
+
+// その日の取得理由（日ごとの理由がない古い申請は、申請全体の理由）
+export function leaveEntryReason(app: Pick<LeaveApplicationRecord, 'reason'>, entry: LeaveDateEntry): string {
+  return entry.reason ?? app.reason ?? '';
+}
+
+// 日ごとの理由をまとめた、申請全体の理由（同じ理由は1回だけ。空の理由は除く）
+export function summarizeLeaveReasons(entries: LeaveDateEntry[]): string {
+  return [...new Set(entries.map((e) => (e.reason ?? '').trim()).filter(Boolean))].join('、');
 }
 
 export interface LateEarlyApplicationRecord {

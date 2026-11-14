@@ -5,10 +5,12 @@
  * カナコード: コンパクトバイナリ v8（勤怠 + 交通費 + 付加情報 + 備考 + 交通費の行先・出発地・到着地 + 有給残日数 + 作業報告書 + 申請書類 + スキル表 + 勤務区分）→ カタカナ文字列
  * 付加情報 : 基準時間（勤務設定・日ごとの変更）、社員番号、苗字、対象月の有給残日数（月初）、氏名
  * 在宅    : QR・カナコードとも形式番号を上げずに末尾へ付け足している（在宅ブロック参照）
+ * 休暇の日ごとの理由: 在宅ブロックのさらに後ろに、同じく形式番号を上げずに付け足している（日ごとの理由ブロック参照）
  */
 
 import type { AttendanceRecord, AttendanceType, WorkLocation, WorkSettings } from '../types/attendance';
 import type { TransportRecord } from '../types/transport';
+import { leaveEntryReason } from '../types/application';
 import type { LeaveApplicationRecord, LateEarlyApplicationRecord, LeaveType } from '../types/application';
 import type { SkillEntry, Certification, SkillSheetProfile, WorkHistoryEntry } from '../types/skill';
 import { DEFAULT_SKILL_SHEET_PROFILE } from '../types/skill';
@@ -329,6 +331,40 @@ function decodeWorkFromHome(r: ByteReader, recs: AttendanceRecord[]) {
   }
 }
 
+// ── 休暇申請の日ごとの理由ブロック ───────────────────────────────────────────
+// [leave_count:1] + leave_count × [flag:1]（+ flag = 1 のときだけ [entry_count:1] + entry_count × [理由: 長文]）
+// 申請書類ブロックの休暇申請と同じ順・同じ件数（255件まで）。flag = 0 は「日ごとの理由がない、またはすべて申請全体の理由と同じ」。
+// 在宅ブロックの後ろに形式番号を上げずに付け足している。以前の版は読まないので、申請全体の理由
+// （日ごとの理由を「、」でつないだ文）だけが届く。このブロックが無いコードは日ごとの理由なしとして読む
+function encodeLeaveEntryReasons(apps?: TransferApplications): number[] {
+  const leave = (apps?.leave ?? []).slice(0, 255);
+  const out = [leave.length];
+  for (const b of leave) {
+    const entries = b.dateEntries.slice(0, 255);
+    if (entries.every((e) => leaveEntryReason(b, e) === b.reason)) {
+      out.push(0);
+      continue;
+    }
+    out.push(1, entries.length);
+    for (const e of entries) pushLongText(out, leaveEntryReason(b, e));
+  }
+  return out;
+}
+
+function decodeLeaveEntryReasons(r: ByteReader, apps?: TransferApplications) {
+  if (r.atEnd()) return;
+  const count = r.u8();
+  for (let i = 0; i < count; i++) {
+    if (r.u8() !== 1) continue;
+    const entryCount = r.u8();
+    for (let j = 0; j < entryCount; j++) {
+      const reason = r.longText();
+      const entry = apps?.leave[i]?.dateEntries[j];
+      if (entry) entry.reason = reason;
+    }
+  }
+}
+
 // ── 交通費の行先・出発地・到着地ブロック ─────────────────────────────────────────
 // 同じ経路が毎日並ぶことが多いため、文字列は重複を除いた表にして番号で参照する
 // [str_count:1] + str_count × [len:1][UTF-8]
@@ -621,6 +657,7 @@ export function encodeMonth(
     ...encodeMeta(recs, meta), ...encodeNotes(recs),
     ...trpBytes, ...encodeNotes(trpRecs), ...encodeRouteTexts(trpRecs),
     ...encodePaidLeave(meta), ...encodeDocs(meta, docs), ...encodeWorkLocations(recs), ...encodeWorkFromHome(recs),
+    ...encodeLeaveEntryReasons(docs.applications),
   ];
   const buf = new Uint8Array(5 + recs.length * 6 + metaBytes.length);
   buf[0] = 8; buf[1] = year >> 8; buf[2] = year & 0xFF; buf[3] = month; buf[4] = recs.length;
@@ -663,6 +700,7 @@ export function decodeMonth(buf: Uint8Array): {
     if (ver >= 8) {
       decodeWorkLocations(reader, records);
       decodeWorkFromHome(reader, records);
+      decodeLeaveEntryReasons(reader, docs?.applications);
     }
     return { records, transportRecords, year, month, meta, docs, oldFormat: ver < 8 };
   } catch { return null; }
@@ -733,6 +771,7 @@ export function encodeQR(
   const metaBytes = [
     ...encodeMeta(attRecs, meta), ...encodeNotes(attRecs), ...encodeNotes(trpRecs), ...encodeRouteTexts(trpRecs),
     ...encodePaidLeave(meta), ...encodeDocs(meta, docs), ...encodeWorkLocations(attRecs), ...encodeWorkFromHome(attRecs),
+    ...encodeLeaveEntryReasons(docs.applications),
   ];
   const dataLen = 7 + attRecs.length * 6 + trpRecs.length * 4;
   const buf = new Uint8Array(dataLen + metaBytes.length);
@@ -787,6 +826,7 @@ export function decodeQR(text: string): {
       if (ver >= 9) {
         decodeWorkLocations(reader, att);
         decodeWorkFromHome(reader, att);
+        decodeLeaveEntryReasons(reader, docs?.applications);
       }
       return { att, trp, year, month, meta, docs, oldFormat: ver < 9 };
     } catch { return null; }
