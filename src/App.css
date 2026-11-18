@@ -1422,42 +1422,176 @@ hr {
 .header-viewing { cursor: default; color: var(--purple-fg); font-weight: 600; }
 .header-viewing .header-avatar { background: var(--purple-bg); color: var(--purple-fg); }
 
-/* 部下の提出 */
+/* メンバーの提出（リーダー・管理者） */
+.bulk-tab.review-tab { max-width: none; }
 .review-reload { margin-left: auto; align-self: center; }
-.review-list { display: flex; flex-direction: column; gap: 10px; }
-.review-member {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px 16px;
-  background: var(--surface-2);
-}
-.review-member-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-}
-.review-member-name { font-weight: 700; }
-.review-member-id { font-size: 12px; color: var(--text-muted); }
-.review-member-count { margin-left: auto; font-size: 12px; color: var(--text-muted); }
-.review-doc-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.review-doc {
+.review-other-months { flex-wrap: wrap; }
+.review-other-months-links { display: flex; flex-wrap: wrap; gap: 0 16px; margin-left: auto; }
+.notice-banner .review-other-months-links .btn-link { margin-left: 0; }
+
+/* 絞り込み */
+.review-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.review-filter {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 10px;
+  min-height: 36px;
+  padding: 4px 16px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.review-filter b { font-weight: 700; }
+.review-filter:hover { background: var(--surface-hover); }
+.review-filter.has-pending { border-color: var(--warning); }
+.review-filter.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* 色の説明 */
+.review-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0 0 12px;
   font-size: 12px;
   color: var(--text-muted);
+}
+.review-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.review-empty { margin: 8px 0 0; }
+
+/* 状態の表示: 色付きのバッジは確認待ち（オレンジ）・承認待ち（青）だけ。明るさも変えて文字と合わせて見分ける */
+.review-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.review-badge-toConfirm { color: var(--warning-text); background: var(--warning-soft); border-color: var(--warning); }
+.review-badge-toApprove { color: var(--accent-text); background: var(--accent-soft-hover); border-color: var(--accent); }
+.review-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.review-text-approved { color: var(--success-text); }
+.review-text-rejected { color: var(--danger-text); font-weight: 700; }
+.review-text-missing { color: var(--text-muted); }
+.review-text-none { color: var(--text-faint); }
+.review-name { font-weight: 700; color: var(--text); }
+.review-id { font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.review-action { white-space: nowrap; }
+
+/* PC: 人×書類の表（幅が足りないときは表だけ横にスクロール。氏名の列は固定） */
+.review-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.review-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.review-table th,
+.review-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
   background: var(--surface);
 }
-.review-doc b { font-weight: 600; }
-.review-doc-submitted { color: var(--accent-text); background: var(--accent-soft); border-color: var(--accent-border); }
-.review-doc-confirmed { color: var(--teal-fg); background: var(--teal-bg); border-color: var(--teal-fg); }
-.review-doc-approved { color: var(--success-text); background: var(--success-soft); border-color: var(--success-border); }
-.review-doc-rejected { color: var(--danger-text); background: var(--danger-soft); border-color: var(--danger-border); }
-.review-member-note { margin: 8px 0 0; font-size: 12px; color: var(--text-muted); }
+.review-table thead th {
+  background: var(--surface-2);
+  border-bottom-color: var(--border);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.review-table .review-col-name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+}
+.review-table .review-col-name { padding-left: 12px; }
+.review-table .review-action.btn-primary { min-width: 160px; }
+.review-table tbody .review-col-name { font-weight: 400; }
+.review-table .review-col-name .review-id { display: block; }
+/* 対応の列（ボタン）は、表を横にスクロールしても右端に見えたままにする */
+.review-table .review-col-action {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  padding-right: 12px;
+  text-align: right;
+  box-shadow: inset 1px 0 0 var(--border-soft);
+}
+.review-table tbody tr:not(.review-group-row):hover > * { background: var(--surface-hover); }
+.review-table tbody:last-child tr:last-child > * { border-bottom: none; }
+.review-table .review-group-row th {
+  padding: 6px 12px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+}
+.review-group-label { position: sticky; left: 12px; display: inline-block; }
+.review-group-pending .review-group-row th { background: var(--amber-row); color: var(--amber-fg); }
+.review-group-idle .review-group-row th { background: var(--surface-2); color: var(--text-muted); }
+
+/* スマホ: 1人1枚のカード（対応なしの人は「全員」のときたたむ） */
+.review-cards { display: none; }
+.review-card-group { display: flex; flex-direction: column; gap: 8px; }
+.review-card-group-label { margin: 0; font-size: 13px; font-weight: 700; color: var(--text-muted); }
+.review-group-pending .review-card-group-label { color: var(--amber-fg); }
+.review-card-group-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.review-card-group-toggle-text { color: var(--accent-text); }
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.review-card-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.review-card-lines { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.review-card-lines li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.review-card-docs { font-size: 12px; color: var(--text-muted); }
+.review-card .review-action { width: 100%; min-height: 44px; font-size: 14px; }
+
+@media (max-width: 768px) {
+  .review-table-wrap { display: none; }
+  .review-cards { display: flex; flex-direction: column; gap: 16px; }
+  .review-filter { min-height: 40px; }
+}
+
+/* メニュー（スマホの「提出」）に出す対応待ちの人数 */
+.menu-list-count + .menu-list-chevron { margin-left: 8px; }
 .date-entry-list {
   display: flex;
   flex-direction: column;

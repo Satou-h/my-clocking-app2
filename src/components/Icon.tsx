@@ -20,6 +20,7 @@ const PATHS = {
   lock: <><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>,
   inbox: <><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1Z" /></>,
   back: <path d="m15 6-6 6 6 6" />,
+  check: <path d="M5 12.5 10 17.5 19 7" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

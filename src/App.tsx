@@ -30,6 +30,7 @@ import MembersTab from './components/MembersTab';
 import { useCloudState, cloudStatus, closeMemberData, getCloudState } from './utils/cloudSync';
 import { useSubmissions } from './utils/submissions';
 import { fetchMyRole, type MemberRole } from './utils/members';
+import { clearReviewMembers, countPendingMembers, refreshReviewMembers, useReviewMembers } from './utils/review';
 import './App.css';
 
 type Tab = 'input' | 'list' | 'transfer' | 'transport' | 'settings' | 'documents' | 'report' | 'skill' | 'bulk' | 'seal'
@@ -102,6 +103,23 @@ export default function App() {
   const isReviewer = myRole === 'manager' || myRole === 'admin';
   // 上長・管理者として開いている部下（自分のデータを開いているときは null）
   const viewing = cloud.viewing;
+  const isViewing = viewing !== null;
+
+  // リーダー・管理者は、メニューに対応待ちの人数を出すため、アプリを開いたときにもメンバーの一覧を読み込む
+  // （メンバーのデータから自分のデータに戻ったときと、しばらくして画面に戻ってきたときにも読み直す）
+  useEffect(() => {
+    if (!isReviewer || isViewing) return;
+    void refreshReviewMembers();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshReviewMembers({ maxAge: 60_000 });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [isReviewer, isViewing]);
+  // ログアウトしたら一覧を残さない
+  useEffect(() => () => clearReviewMembers(), []);
+  const review = useReviewMembers();
+  const reviewPendingCount = isReviewer && !isViewing && review.members ? countPendingMembers(review.members) : 0;
   const tabVisible = (key: Tab) =>
     (isAdmin || !ADMIN_TABS.includes(key))
     && (isReviewer || !REVIEWER_TABS.includes(key))
@@ -300,6 +318,9 @@ export default function App() {
                 {item.label}
                 {item.desc && <span className="menu-list-desc">{item.desc}</span>}
               </span>
+              {item.key === 'review' && reviewPendingCount > 0 && (
+                <span className="nav-count menu-list-count" aria-label={`対応待ち ${reviewPendingCount}人`}>{reviewPendingCount}人</span>
+              )}
               <span className="menu-list-chevron"><Icon name="chevron" size={18} /></span>
             </button>
           ))}
@@ -370,6 +391,9 @@ export default function App() {
                     <Icon name={item.icon} />
                     {item.label}
                     {item.key === 'bulk' && !viewing && pendingCount > 0 && <span className="nav-count">{pendingCount}件</span>}
+                    {item.key === 'review' && reviewPendingCount > 0 && (
+                      <span className="nav-count" aria-label={`対応待ち ${reviewPendingCount}人`}>{reviewPendingCount}人</span>
+                    )}
                   </button>
                 ))}
               </Fragment>
