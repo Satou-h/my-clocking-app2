@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { renderPdfPages, type PageImage } from '../utils/pdfRender';
+import { previewRenderWidth, renderPdfPages, type PageImage } from '../utils/pdfRender';
 import { ATTENDANCE_CALC_LABEL } from '../types/document';
 
 interface Props {
@@ -15,12 +15,6 @@ interface Props {
 
 // 拡大の段階（1 = 画面の幅に合わせる）
 const ZOOMS = [1, 1.5, 2, 3];
-
-// 描く画像の横幅（拡大しても読めるように、表示する幅の2倍くらいで描く）
-function renderWidth(): number {
-  const dpr = Math.min(window.devicePixelRatio || 1, 3);
-  return Math.round(Math.min(2400, Math.max(1600, Math.min(window.innerWidth, 1000) * dpr * 2)));
-}
 
 // PDFを画面で見るだけのダイアログ（保存はしない）
 export default function PdfPreview({ title, subtitle, files, error, onClose }: Props) {
@@ -90,7 +84,7 @@ function PdfPages({ files, title, scale }: { files: File[]; title: string; scale
   useEffect(() => {
     let cancelled = false;
     const urls: string[] = [];
-    const width = renderWidth();
+    const width = previewRenderWidth();
     (async () => {
       for (const [i, file] of files.entries()) {
         await renderPdfPages(file, width, (page) => {

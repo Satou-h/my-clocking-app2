@@ -928,6 +928,96 @@ h3 {
   color: var(--danger-text);
 }
 .stamp-log-file { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.stamp-section .stamp-section-note { margin-top: 10px; }
+
+/* 好きな場所に押す（components/SealStampDialog.tsx）。外枠は PdfPreview と同じ */
+.seal-stamp-file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seal-stamp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.seal-stamp-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.seal-stamp-size select {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  font-size: 16px; /* スマホで選んだときに画面が拡大されないように */
+  font-weight: 400;
+  background: var(--input-bg);
+}
+.seal-stamp-status { font-weight: 600; color: var(--accent-text); }
+.seal-stamp-help { color: var(--text-muted); font-size: 12px; }
+.seal-stamp-error { flex-basis: 100%; margin: 0; }
+.seal-stamp-page {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+  cursor: crosshair;
+  touch-action: manipulation; /* ダブルタップで拡大しない（タップしてすぐ置けるように） */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.seal-stamp-page + .seal-stamp-page { margin-top: 12px; }
+.seal-stamp-page-img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.seal-stamp-ghost,
+.seal-stamp-item {
+  position: absolute;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+}
+.seal-stamp-ghost { opacity: 0.45; pointer-events: none; }
+.seal-stamp-mark {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: none; /* 指で印鑑を動かすときに画面がスクロールしないように */
+}
+.seal-stamp-mark:active { cursor: grabbing; }
+.seal-stamp-mark img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.seal-stamp-mark:focus { outline: none; }
+.seal-stamp-item.is-selected .seal-stamp-mark,
+.seal-stamp-mark:focus-visible {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+/* 消すボタン。白い紙の上に出すのでダークモードでも同じ色 */
+.seal-stamp-remove {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #3a3f4b;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.seal-stamp-remove:hover { background: #c62828; }
+.seal-stamp-remove:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 600px) {
+  .seal-stamp-tools { padding: 8px 10px; }
+  .seal-stamp-help { flex-basis: 100%; }
+}
 .settings-info {
   background: var(--surface-2);
   border: 1px solid var(--border);

@@ -1,4 +1,4 @@
-// PDFの保存（ダウンロード / 共有シート）をまとめて扱う
+// PDFの保存（ダウンロード / 共有シート）をまとめて扱う（印鑑の画像も同じしかたで保存する）
 // iPhone・iPad は <a download> でもPDFがプレビュー表示になり、連続ダウンロードもブロックされるため、
 // 共有シート（Web Share API）にまとめて渡し、「"ファイル"に保存」などから保存してもらう。
 // それ以外の端末は従来どおりダウンロードする。
@@ -13,6 +13,11 @@ function isIOS(): boolean {
   // iPadOS の Safari は Mac と名乗るため、タッチ対応かどうかで見分ける
   return /iPhone|iPad|iPod/.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+// 準備完了ダイアログに出す呼び名（PDFだけならPDF、画像などが混ざればファイル）
+function kindOf(files: File[]): string {
+  return files.every((f) => f.type === 'application/pdf') ? 'PDF' : 'ファイル';
 }
 
 function canShareFiles(files: File[]): boolean {
@@ -57,7 +62,7 @@ function openPrompt(title: string, hint: string): { list: HTMLUListElement; acti
 // 準備完了のダイアログを出してもう一度タップしてもらう。
 function showSharePrompt(files: File[]): void {
   const { list, actions, close } = openPrompt(
-    `PDFの準備ができました（${files.length}件）`,
+    `${kindOf(files)}の準備ができました（${files.length}件）`,
     '「保存・共有」を押して、「"ファイル"に保存」やメール・LINEなどを選んでください。',
   );
   for (const file of files) {
@@ -85,7 +90,7 @@ function showSharePrompt(files: File[]): void {
 // 2件目以降が止められるため、1件ずつタップして保存してもらう
 function showDownloadPrompt(files: File[]): void {
   const { list } = openPrompt(
-    `PDFの準備ができました（${files.length}件）`,
+    `${kindOf(files)}の準備ができました（${files.length}件）`,
     '1件ずつ「保存」を押してください。保存先を選ぶ画面が出たら、選び終えてから次の書類を保存してください。',
   );
   list.classList.add('share-prompt-files-buttons');
@@ -135,6 +140,12 @@ export function savePdf(data: Uint8Array | Blob, filename: string): void {
   const file = new File([blob], filename, { type: 'application/pdf' });
   if (collecting) { collecting.push(file); return; }
   deliverPdfs([file]).catch((err: Error) => alert('PDFの保存に失敗しました: ' + err.message));
+}
+
+// 画像を1件保存する（印鑑の画像など）。保存のしかたはPDFと同じ
+export function saveImage(data: Blob, filename: string): void {
+  const file = new File([data], filename, { type: data.type || 'image/png' });
+  deliverPdfs([file]).catch((err: Error) => alert('画像の保存に失敗しました: ' + err.message));
 }
 
 // generate の中で savePdf されたPDFを、保存せずに集めて返す（一括ダウンロード用）

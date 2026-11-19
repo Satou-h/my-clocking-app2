@@ -37,6 +37,12 @@ export function preloadPdfViewer(): void {
   loadPdfJs().then(getWorker).catch(() => {});
 }
 
+// 画面に表示するページの画像の横幅（px）。拡大しても読めるように、表示する幅の2倍くらいで描く
+export function previewRenderWidth(): number {
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  return Math.round(Math.min(2400, Math.max(1600, Math.min(window.innerWidth, 1000) * dpr * 2)));
+}
+
 export interface PageImage {
   // 画像の URL（使い終わったら URL.revokeObjectURL で捨てる）
   url: string;

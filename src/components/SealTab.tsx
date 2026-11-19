@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { SEAL_TEXT_MAX, normalizeSealText, sealImage } from '../utils/seal';
 import { stampLeaderSeal } from '../utils/stampPdf';
-import { collectPdfs, deliverPdfs, savePdf } from '../utils/pdfOutput';
+import { checkStampable } from '../utils/freeStamp';
+import { collectPdfs, deliverPdfs, saveImage, savePdf } from '../utils/pdfOutput';
 import { loadUserProfile, saveUserProfile } from '../utils/storage';
+import SealStampDialog from './SealStampDialog';
 
 interface StampLog {
   file: string;
@@ -41,6 +43,7 @@ function useSealImage(text: string): (SealResult & { stale: boolean }) | null {
  * 印鑑の画面。印鑑に入れる文字を本人が決めて保存する（苗字のままでもよい）。
  * 保存していない人は提出できず、リーダー・管理者は確認・承認もできない（データベースでも止める）。
  * 自分のPDFを出力するときは本人欄に自動で押印し、リーダーとして確認・承認したときもこの文字の印鑑が押される。
+ * 好きなPDFを開いて好きな場所に自分の印鑑を押したり（SealStampDialog）、印鑑を画像で保存したりもできる。
  * リーダーはメンバーのPDFを読み込み、確認印・確認・検印の欄に自分の印鑑を押すこともできる。
  */
 export default function SealTab({ lastName }: Props) {
@@ -54,6 +57,11 @@ export default function SealTab({ lastName }: Props) {
   const [stamping, setStamping] = useState(false);
   const [logs, setLogs] = useState<StampLog[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
+  // 好きな場所に押す：開いているPDF・読み込み中か・最後の結果
+  const [freeTarget, setFreeTarget] = useState<File | null>(null);
+  const [opening, setOpening] = useState(false);
+  const [freeLog, setFreeLog] = useState<StampLog | null>(null);
+  const freeFileRef = useRef<HTMLInputElement>(null);
 
   const draftText = normalizeSealText(draft);
   const tooLong = [...draftText].length > SEAL_TEXT_MAX;
@@ -103,6 +111,31 @@ export default function SealTab({ lastName }: Props) {
     } finally {
       setStamping(false);
     }
+  }
+
+  // 好きな場所に押すPDFを選んだら、押印できるPDFか確かめてから開く
+  async function handleFreeFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = ''; // 同じファイルをもう一度選べるように
+    if (!f || !sealUrl) return;
+    setFreeLog(null);
+    setOpening(true);
+    try {
+      await checkStampable(await f.arrayBuffer());
+      setFreeTarget(f);
+    } catch (err) {
+      setFreeLog({ file: f.name, ok: false, message: (err as Error).message || '開けませんでした' });
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  // 印鑑を背景が透明な画像（PNG）で保存する
+  function handleSaveImage() {
+    if (!sealUrl) return;
+    const bin = atob(sealUrl.slice(sealUrl.indexOf(',') + 1));
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    saveImage(new Blob([bytes], { type: 'image/png' }), `印鑑_${saved}.png`);
   }
 
   let previewEmpty = '作成中…';
@@ -177,6 +210,52 @@ export default function SealTab({ lastName }: Props) {
       </p>
       {!name && <p className="hint">管理者が「ユーザー管理」で苗字を設定すると、PDFを出力できるようになります。</p>}
 
+      <h3>好きな場所に押す</h3>
+      <div className="stamp-section">
+        <p className="hint">
+          PDFを選ぶと、ページが表示されます。押したい場所をタップ（クリック）すると、あなたの印鑑（保存してある文字）が置かれます。
+          置いた印鑑は動かしたり、大きさを変えたり、消したりできます。「保存」を押すと、押印したPDFを別のファイル（名前の後ろに「_押印」）として保存します。元のPDFは変わりません。
+        </p>
+        {!saved && <p className="hint">印鑑の文字を保存すると使えます。</p>}
+        {current?.error && <p className="cloud-message cloud-message-error" role="alert">{current.error}</p>}
+        <input ref={freeFileRef} type="file" accept="application/pdf,.pdf" className="is-hidden" onChange={handleFreeFile} />
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!sealUrl || opening}
+            onClick={() => freeFileRef.current?.click()}
+          >
+            {opening ? '読み込んでいます…' : 'PDFを選んで押す'}
+          </button>
+          <button type="button" className="btn btn-secondary" disabled={!sealUrl} onClick={handleSaveImage}>
+            印鑑の画像を保存
+          </button>
+        </div>
+        <p className="hint hint-inline stamp-section-note">
+          「印鑑の画像を保存」は、背景が透明な画像（PNG）で保存します。Excel や Word の書類に貼り付けて使えます。
+        </p>
+        {freeLog && (
+          <ul className="stamp-log">
+            <li className={freeLog.ok ? 'is-ok' : 'is-error'}>
+              <span className="stamp-log-file">{freeLog.file}</span>
+              <span>{freeLog.message}</span>
+            </li>
+          </ul>
+        )}
+      </div>
+      {freeTarget && sealUrl && (
+        <SealStampDialog
+          file={freeTarget}
+          seal={sealUrl}
+          onSaved={(message) => {
+            setFreeLog({ file: freeTarget.name, ok: true, message });
+            setFreeTarget(null);
+          }}
+          onClose={() => setFreeTarget(null)}
+        />
+      )}
+
       <h3>リーダーの検印（メンバーの書類）</h3>
       <div className="stamp-section">
         <p className="hint">
@@ -184,7 +263,6 @@ export default function SealTab({ lastName }: Props) {
           提出された書類は、「メンバーの提出」から開いて「確認」すると、出力するPDFのこれらの欄に自動で印鑑が押されます（その場合はここでの検印は不要です）。
         </p>
         {!saved && <p className="hint">印鑑の文字を保存すると使えます。</p>}
-        {current?.error && <p className="cloud-message cloud-message-error" role="alert">{current.error}</p>}
         <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple className="is-hidden" onChange={handleFiles} />
         <button
           type="button"
