@@ -21,6 +21,7 @@ const PATHS = {
   inbox: <><path d="M22 12h-6l-2 3h-4l-2-3H2" /><path d="M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1Z" /></>,
   back: <path d="m15 6-6 6 6 6" />,
   check: <path d="M5 12.5 10 17.5 19 7" />,
+  history: <><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5M12 7v5l3 2" /></>,
 } as const;
 
 export type IconName = keyof typeof PATHS;

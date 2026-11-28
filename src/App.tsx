@@ -27,6 +27,7 @@ import SubmitTab from './components/SubmitTab';
 import ReviewTab from './components/ReviewTab';
 import SealTab from './components/SealTab';
 import MembersTab from './components/MembersTab';
+import EditLogTab from './components/EditLogTab';
 import { useCloudState, cloudStatus, closeMemberData, getCloudState } from './utils/cloudSync';
 import { useSubmissions } from './utils/submissions';
 import { fetchMyRole, type MemberRole } from './utils/members';
@@ -34,7 +35,7 @@ import { clearReviewMembers, countPendingMembers, refreshReviewMembers, useRevie
 import './App.css';
 
 type Tab = 'input' | 'list' | 'transfer' | 'transport' | 'settings' | 'documents' | 'report' | 'skill' | 'bulk' | 'seal'
-  | 'submit' | 'review' | 'members'
+  | 'submit' | 'review' | 'editLog' | 'members'
   // スマホの下タブ「提出」「その他」から開くメニュー画面
   | 'menu-submit' | 'menu-more';
 
@@ -56,7 +57,8 @@ const NAV_GROUPS: { id: NavGroupId; label: string; items: { key: Tab; label: str
       { key: 'skill', label: 'スキル表', icon: 'user', desc: 'スキル・資格・職務経歴' },
       { key: 'bulk', label: 'ダウンロード', icon: 'download', desc: '提出書類を選んでPDF出力' },
       { key: 'submit', label: '提出', icon: 'send', desc: '書類を選んで提出・提出状況の確認' },
-      { key: 'review', label: 'メンバーの提出', icon: 'inbox', desc: 'メンバーの提出状況の確認・提出済み書類の修正（リーダー・管理者のみ）' },
+      { key: 'review', label: 'メンバーの提出', icon: 'inbox', desc: 'メンバーの提出状況の確認・書類の修正（リーダー・管理者のみ）' },
+      { key: 'editLog', label: '修正の記録', icon: 'history', desc: 'リーダー・管理者が書類を修正した記録' },
     ],
   },
   {
@@ -406,7 +408,7 @@ export default function App() {
           <div className="notice-banner notice-viewing" role="status">
             <Icon name="inbox" />
             <span>
-              <strong>{viewing.name}さん</strong>のデータを開いています。確認・承認は「提出」画面で行います。確認済み・承認済みの書類以外は、まだ提出されていなくても修正できます。
+              <strong>{viewing.name}さん</strong>のデータを開いています。確認・承認は「提出」画面で行います。確認済み・承認済みの書類以外は、まだ提出されていなくても修正できます。修正した内容は「修正の記録」に残り、本人も見られます。
             </span>
             <button type="button" className="btn-link" onClick={() => { void handleCloseMember(); }}>自分のデータに戻る</button>
           </div>
@@ -517,6 +519,9 @@ export default function App() {
             }}
             onOpenSeal={() => openTab('seal')}
           />
+        )}
+        {tab === 'editLog' && (
+          <EditLogTab isReviewer={isReviewer} />
         )}
         {tab === 'seal' && tabVisible('seal') && (
           <SealTab lastName={userProfile.lastName} />

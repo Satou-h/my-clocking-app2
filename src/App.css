@@ -1682,6 +1682,60 @@ hr {
 
 /* メニュー（スマホの「提出」）に出す対応待ちの人数 */
 .menu-list-count + .menu-list-chevron { margin-left: 8px; }
+
+/* 修正の記録 */
+.bulk-tab.edit-log-tab { max-width: 760px; }
+.edit-log-filter { flex-wrap: wrap; }
+.edit-log-filter select { min-width: 0; max-width: 100%; }
+.edit-log-reload { margin-left: auto; align-self: center; }
+.edit-log-list { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.edit-log-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-width: 0;
+}
+.edit-log-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 13px; color: var(--text-muted); }
+.edit-log-time { font-variant-numeric: tabular-nums; }
+.edit-log-editor { color: var(--text); font-weight: 600; }
+.edit-log-target { color: var(--purple-fg); font-weight: 600; }
+.edit-log-subject { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14px; overflow-wrap: anywhere; }
+.edit-log-action { padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.edit-log-action-insert { background: var(--green-bg); color: var(--green-fg); }
+.edit-log-action-update { background: var(--blue-bg); color: var(--blue-fg); }
+.edit-log-action-delete { background: var(--red-bg); color: var(--red-fg); }
+.edit-log-status { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.edit-log-status-submitted { color: var(--amber-fg); }
+.edit-log-status-rejected { color: var(--red-fg); }
+.edit-log-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 10px;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 13px;
+}
+.edit-log-changes li { display: flex; flex-wrap: wrap; gap: 2px 10px; min-width: 0; }
+.edit-log-label { flex: 0 0 auto; min-width: 9em; color: var(--text-muted); }
+.edit-log-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; flex: 1 1 14em; min-width: 0; }
+.edit-log-before,
+.edit-log-after { white-space: pre-wrap; overflow-wrap: anywhere; }
+.edit-log-before { color: var(--text-muted); text-decoration: line-through; text-decoration-color: var(--text-faint); }
+.edit-log-after { color: var(--text); font-weight: 600; }
+.edit-log-arrow { color: var(--text-faint); }
+.edit-log-more { display: block; width: 100%; margin-top: 12px; }
+@media (max-width: 600px) {
+  .edit-log-filter select { flex: 1 1 140px; }
+  .edit-log-reload { margin-left: 0; }
+  .edit-log-label { min-width: 0; width: 100%; }
+}
 .date-entry-list {
   display: flex;
   flex-direction: column;

@@ -28,15 +28,16 @@ export default function SubmittedNotice({ docs, year, month }: Props) {
     const isLocked = (s: SubmissionStatus | undefined) => s === 'confirmed' || s === 'approved';
     const names = (pick: (s: SubmissionStatus | undefined) => boolean) =>
       docs.filter((d) => pick(statusOf(d))).map((d) => DOC_LABELS[d]).join('・');
-    // 修正した日時と名前は、提出済みの書類にだけ記録される（本人の提出画面に出る）
+    // 修正した内容は、提出の前後にかかわらず「修正の記録」に残る（本人も見られる）。提出済みの書類は、本人の提出画面にも修正した日時と名前が出る
     const sentences = [
       [names((s) => s === 'submitted'), '提出済みのため、修正できます。'],
       [names((s) => s !== 'submitted' && !isLocked(s)),
-        `${monthly ? 'まだ提出されていませんが、' : ''}修正できます（本人の画面に修正の記録は出ないため、直したときは本人に伝えてください）。`],
+        `${monthly ? 'まだ提出されていませんが、' : ''}修正できます。`],
       [names((s) => s === 'confirmed'), '確認済みのため、修正できません（「提出」画面で確認を取り消すと修正できます）。'],
       [names((s) => s === 'approved'), '承認済みのため、修正できません（「提出」画面で承認と確認を取り消すと修正できます）。'],
     ].filter(([n]) => n).map(([n, text], i) => `${i === 0 ? prefix : ''}${n}は${text}`);
     const editable = docs.some((d) => !isLocked(statusOf(d)));
+    if (editable) sentences.push('修正した内容は「修正の記録」に残り、本人も見られます。');
     return (
       <div className={`notice-banner${editable ? ' notice-submitted' : ''}`} role="status">
         <Icon name={editable ? 'inbox' : 'lock'} />
