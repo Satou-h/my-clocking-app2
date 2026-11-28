@@ -363,8 +363,8 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
       </p>
       <ul className="member-roles">
         <li><strong>一般</strong>：自分のデータだけを見られます</li>
-        <li><strong>リーダー</strong>：全員の提出物を確認・修正できます</li>
-        <li><strong>管理者</strong>：全員の提出物を確認・修正でき、この画面でアカウントの作成・役割の設定・パスワードの変更ができます</li>
+        <li><strong>リーダー</strong>：全員の書類を確認・修正できます（修正は提出前でもできます）</li>
+        <li><strong>管理者</strong>：全員の書類を確認・修正でき（修正は提出前でもできます）、この画面でアカウントの作成・役割の設定・パスワードの変更ができます</li>
       </ul>
 
       <h3>アカウントを作る</h3>

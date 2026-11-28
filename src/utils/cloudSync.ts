@@ -665,9 +665,10 @@ function periodsOfRow(c: Collection, row: Row): { doc: DocKey; year: number; mon
 }
 
 // 行を変更できない理由（変更できるときは空）
-// ・自分のデータ: 提出済み・承認済みの書類に含まれる行は変更できない
-// ・上長・管理者として部下のデータを開いているとき: 提出済み（確認前）の書類に含まれる行だけ変更できる
-//   （データベースの書き込み制限と同じ判定。確認済み・承認済みの書類は修正できない）
+// ・自分のデータ: 提出済み・確認済み・承認済みの書類に含まれる行は変更できない
+// ・リーダー・管理者としてメンバーのデータを開いているとき: 確認済み・承認済みの書類に含まれる行だけ変更できない
+//   （未提出・差し戻し・提出済みの書類は修正できる。スキル表はいつでも修正できる。基準時間は本人だけ）
+//   （データベースの書き込み制限と同じ判定）
 function blockedLabels(c: Collection, row: Row | undefined): string[] {
   if (!row) return [];
   const periods = periodsOfRow(c, row);
@@ -676,18 +677,11 @@ function blockedLabels(c: Collection, row: Row | undefined): string[] {
       .filter((p) => isDocLocked(p.doc, p.year, p.month))
       .map((p) => periodLabel(p.doc, p.year, p.month));
   }
-  const { items } = getSubmissionState();
   if (c.id === 'profile') return ['基準時間（本人だけが変更できます）'];
-  if (c.id === 'skill') {
-    const submitted = items.some((s) => (s.doc === 'skillSheet' || s.doc === 'workHistory') && s.status === 'submitted');
-    return submitted ? [] : ['スキル表（未提出）'];
-  }
-  if (periods.length === 0) return [c.label];
-  const statuses = periods.map((p) => findSubmission(items, p.doc, p.year, p.month)?.status);
-  if (statuses.includes('submitted') && !statuses.some((s) => s === 'confirmed' || s === 'approved')) return [];
-  return periods.map((p, i) => {
-    const s = statuses[i];
-    return `${periodLabel(p.doc, p.year, p.month)}（${s === 'confirmed' || s === 'approved' ? SUBMISSION_LABELS[s] : '未提出'}）`;
+  const { items } = getSubmissionState();
+  return periods.flatMap((p) => {
+    const s = findSubmission(items, p.doc, p.year, p.month)?.status;
+    return s === 'confirmed' || s === 'approved' ? [`${periodLabel(p.doc, p.year, p.month)}（${SUBMISSION_LABELS[s]}）`] : [];
   });
 }
 
@@ -705,7 +699,7 @@ function notifyBlocked(labels: string[]) {
       setState({ dataVersion: state.dataVersion + 1 });
       const text = viewAs
         ? `次のデータは修正できないため、変更を取り消しました。\n\n${list}\n\n`
-          + 'リーダー・管理者が修正できるのは、提出済み（確認前）の書類だけです。'
+          + '確認済み・承認済みの書類は修正できません。直すときは「提出」画面で確認を取り消してください（承認済みなら先に承認を取り消します）。'
         : `次の書類は提出済みのため、変更を取り消しました。\n\n${list}\n\n`
           + '変更するには「提出」画面で提出を取り下げてください（確認済み・承認済みの書類は変更できません）。';
       // 入力のたびに保存される欄で、同じ知らせが続けて出ないようにする
@@ -916,7 +910,8 @@ export function submitDocuments(year: number, month: number, docs: DocKey[]): Pr
         + (state.error ? `（${state.error}）` : '');
     }
     if (state.dataVersion !== version) {
-      return 'ほかの端末で変更された内容を読み込みました。入力状況を確認してから、もう一度提出してください';
+      // 未提出の書類はリーダー・管理者も修正できるため、その修正もここで読み込まれる
+      return 'ほかの端末やリーダー・管理者が変更した内容を読み込みました。入力状況を確認してから、もう一度提出してください';
     }
     const { error } = await supabase.rpc('submit_documents', { p_year: year, p_month: month, p_docs: docs });
     // 別の端末で先に提出していた場合なども、最新の提出状況を表示する
@@ -1246,7 +1241,8 @@ function resetData() {
 
 // ── 上長・管理者が部下のデータを開く ─────────────────────────────────────────
 // 開いている間は、部下のデータをメモリ上に読み込み、いつもの画面で読み書きする。
-// 修正できるのは部下の提出済み（確認前）の書類だけ（track() とデータベースの両方で制限する）
+// 修正できるのは確認済み・承認済みでない書類（未提出の書類も含む。track() とデータベースの両方で制限する）
+// 未提出の書類は本人も変更できるため、本人と同じ行を同時に直すと、後から保存した内容になる
 
 export interface ViewingMember {
   userId: string;

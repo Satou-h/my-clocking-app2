@@ -12,7 +12,8 @@ interface Props {
 
 // 入力画面に出す案内
 // ・自分のデータ: 「この月の○○は提出済みのため変更できません」
-// ・上長・管理者として部下のデータを開いているとき: 「○○は提出済みのため修正できます／提出されていないため修正できません」
+// ・リーダー・管理者としてメンバーのデータを開いているとき: 「○○は提出済み／まだ提出されていませんが、修正できます」
+//   「○○は確認済み／承認済みのため、修正できません」
 export default function SubmittedNotice({ docs, year, month }: Props) {
   const { items } = useSubmissions();
   const viewing = useCloudState().viewing;
@@ -20,19 +21,22 @@ export default function SubmittedNotice({ docs, year, month }: Props) {
   const prefix = monthly ? `${year}年${month}月の` : '';
 
   if (viewing) {
-    // 月ごとでない書類は、どこかの月で提出済み（確認前）なら修正できる
+    // 月ごとでない書類（スキル表）は締めないため、どこかの月で提出済み（確認前）かどうかだけを見る
     const statusOf = (d: DocKey): SubmissionStatus | undefined => (monthly
       ? findSubmission(items, d, year, month)?.status
       : items.some((s) => s.doc === d && s.status === 'submitted') ? 'submitted' : undefined);
+    const isLocked = (s: SubmissionStatus | undefined) => s === 'confirmed' || s === 'approved';
     const names = (pick: (s: SubmissionStatus | undefined) => boolean) =>
       docs.filter((d) => pick(statusOf(d))).map((d) => DOC_LABELS[d]).join('・');
+    // 修正した日時と名前は、提出済みの書類にだけ記録される（本人の提出画面に出る）
     const sentences = [
       [names((s) => s === 'submitted'), '提出済みのため、修正できます。'],
+      [names((s) => s !== 'submitted' && !isLocked(s)),
+        `${monthly ? 'まだ提出されていませんが、' : ''}修正できます（本人の画面に修正の記録は出ないため、直したときは本人に伝えてください）。`],
       [names((s) => s === 'confirmed'), '確認済みのため、修正できません（「提出」画面で確認を取り消すと修正できます）。'],
       [names((s) => s === 'approved'), '承認済みのため、修正できません（「提出」画面で承認と確認を取り消すと修正できます）。'],
-      [names((s) => s !== 'submitted' && s !== 'confirmed' && s !== 'approved'), '提出されていないため、修正できません。'],
     ].filter(([n]) => n).map(([n, text], i) => `${i === 0 ? prefix : ''}${n}は${text}`);
-    const editable = docs.some((d) => statusOf(d) === 'submitted');
+    const editable = docs.some((d) => !isLocked(statusOf(d)));
     return (
       <div className={`notice-banner${editable ? ' notice-submitted' : ''}`} role="status">
         <Icon name={editable ? 'inbox' : 'lock'} />

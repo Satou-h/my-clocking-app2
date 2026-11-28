@@ -406,7 +406,7 @@ export default function App() {
           <div className="notice-banner notice-viewing" role="status">
             <Icon name="inbox" />
             <span>
-              <strong>{viewing.name}さん</strong>のデータを開いています。確認・承認は「提出」画面で行います。修正できるのは提出済み（確認前）の書類だけです。
+              <strong>{viewing.name}さん</strong>のデータを開いています。確認・承認は「提出」画面で行います。確認済み・承認済みの書類以外は、まだ提出されていなくても修正できます。
             </span>
             <button type="button" className="btn-link" onClick={() => { void handleCloseMember(); }}>自分のデータに戻る</button>
           </div>
