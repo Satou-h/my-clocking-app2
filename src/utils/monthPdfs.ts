@@ -21,6 +21,7 @@ import { printWorkReport } from './pdf';
 import { printLeaveApplication, printLateEarlyApplication } from './applicationPdf';
 import { printTransportPDF } from './transportPdf';
 import { printSkillSheet, printWorkHistory } from './skillPdf';
+import { skillAutoInfo } from './skillAuto';
 import { collectPdfs } from './pdfOutput';
 import { sortWorkHistory } from './workHistory';
 import { loadSummary } from './workReport';
@@ -97,7 +98,10 @@ export function makeMonthPdfs(
     }
 
     if (targets.has('skillSheet')) {
-      await printSkillSheet({ ...skillProfile, name: skillName }, loadSkillEntries(), loadCertifications(), p.employeeId, p.lastName);
+      // 氏名・年齢・勤務年数は「ユーザー管理」の氏名・生年月日・入社日から（年齢・勤務年数は作った日の時点）
+      await printSkillSheet(
+        skillAutoInfo(skillName, p), skillProfile, loadSkillEntries(), loadCertifications(), p.employeeId, p.lastName,
+      );
     }
 
     if (targets.has('workHistory')) {

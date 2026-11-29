@@ -76,9 +76,11 @@ export function buildMonthDocs(
   const reportWeeks = loadAllWeeks(year, month);
   const workReport = checkWorkReport(reportWeeks, reportName);
 
+  // スキル表の氏名も同じ氏名（スキル表で以前入力した氏名は使わない）。年齢・勤務年数は生年月日・入社日から出す
   const skillProfile = loadSkillProfile();
-  const skillName = skillProfile.name || loadUserProfile().lastName;
-  const skillSheet = checkSkillSheet(skillName);
+  const skillName = reportName;
+  const skillSheet = checkSkillSheet(skillName, loadUserProfile());
+  const workHistory = checkSkillSheet(skillName);
 
   const docs: Record<DocKey, DocCompleteness> = {
     attendance,
@@ -90,7 +92,7 @@ export function buildMonthDocs(
       ? withNameCheck(completeness.lateEarlyApplication, reportName) : completeness.lateEarlyApplication,
     workReport,
     skillSheet,
-    workHistory: skillSheet,
+    workHistory,
   };
   const items: MonthDocItem[] = DOC_KEYS.map((key) => ({ key, label: DOC_LABELS[key], doc: docs[key] }));
 

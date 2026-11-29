@@ -8,9 +8,13 @@ import {
   loadWorkHistory, saveWorkHistory,
   generateId, loadUserProfile,
 } from '../utils/storage';
+import { loadName } from '../utils/workReport';
 import MultiLineInput from './MultiLineInput';
 import SubmittedNotice from './SubmittedNotice';
 import { normalizeYearMonth, fmtYearMonth, calcDurationLabel, sortWorkHistory } from '../utils/workHistory';
+import { isBeforeHire, skillAutoInfo } from '../utils/skillAuto';
+
+const UNSET = '未設定（管理者が「ユーザー管理」で設定します）';
 
 const EMPTY_FORM = { category: '', skillName: '', experienceYears: '' };
 const EMPTY_CERT_FORM = { name: '', acquiredDate: '' };
@@ -30,14 +34,10 @@ const EMPTY_WH_FORM: Omit<WorkHistoryEntry, 'id'> = {
 };
 
 export default function SkillTab() {
-  const [profile, setProfile] = useState<SkillSheetProfile>(() => {
-    const saved = loadSkillProfile();
-    if (!saved.name) {
-      const { lastName } = loadUserProfile();
-      return { ...saved, name: lastName };
-    }
-    return saved;
-  });
+  const [profile, setProfile] = useState<SkillSheetProfile>(loadSkillProfile);
+  // 氏名・年齢・勤務年数は「ユーザー管理」の氏名・生年月日・入社日から自動で出す（表示だけ。メモリ上の内容を毎回読む）
+  const userProfile = loadUserProfile();
+  const auto = skillAutoInfo(loadName(), userProfile);
   const [certifications, setCertifications] = useState<Certification[]>(loadCertifications);
   const [certForm, setCertForm] = useState(EMPTY_CERT_FORM);
   const [workHistory, setWorkHistory] = useState<WorkHistoryEntry[]>(loadWorkHistory);
@@ -169,14 +169,36 @@ export default function SkillTab() {
       {/* 基本情報 */}
       <div className="skill-form-section">
         <h3 className="skill-form-title">基本情報</h3>
+        <p className="hint skill-form-hint">
+          氏名・年齢・勤務年数は、管理者が「ユーザー管理」で設定した氏名・生年月日・入社日から自動で出します（年齢・勤務年数はPDFを作った日の時点）。
+        </p>
         <div className="skill-form-grid">
           <div className="form-row">
-            <label>氏名</label>
-            <input type="text" value={profile.name} onChange={(e) => updateProfile('name', e.target.value)} placeholder="例: 山田 太郎" />
+            <label htmlFor="skill-auto-name">氏名</label>
+            <input id="skill-auto-name" type="text" value={auto.name} readOnly placeholder={UNSET} />
           </div>
           <div className="form-row">
-            <label>年齢</label>
-            <input type="text" value={profile.age} onChange={(e) => updateProfile('age', e.target.value)} placeholder="例: 23" />
+            <label htmlFor="skill-auto-age">年齢</label>
+            <input
+              id="skill-auto-age"
+              type="text"
+              value={auto.age ? `${auto.age}才` : ''}
+              readOnly
+              placeholder={userProfile.birthDate ? '' : `生年月日が${UNSET}`}
+            />
+          </div>
+          <div className="form-row">
+            <label htmlFor="skill-auto-service">勤務年数</label>
+            <input
+              id="skill-auto-service"
+              type="text"
+              value={auto.serviceLength}
+              readOnly
+              placeholder={
+                !userProfile.hireDate ? `入社日が${UNSET}`
+                  : isBeforeHire(userProfile.hireDate) ? '入社日より前のため出せません' : ''
+              }
+            />
           </div>
           <div className="form-row">
             <label>住所</label>
@@ -185,10 +207,6 @@ export default function SkillTab() {
           <div className="form-row">
             <label>所属会社</label>
             <input type="text" value={profile.company} onChange={(e) => updateProfile('company', e.target.value)} placeholder="例: 株式会社〇〇" />
-          </div>
-          <div className="form-row">
-            <label>経験年数</label>
-            <input type="text" value={profile.totalExperience} onChange={(e) => updateProfile('totalExperience', e.target.value)} placeholder="例: 4年9ヵ月" />
           </div>
           <div className="form-row">
             <label>最寄駅</label>

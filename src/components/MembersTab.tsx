@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
-  ROLES, ROLE_LABELS, createAccount, firstNameOf, generatePassword, joinFullName, listMembers, setMemberPassword,
-  setRole as saveRole, updateMemberProfile, type Member, type MemberProfile, type MemberRole,
+  ROLES, ROLE_LABELS, checkProfileDates, createAccount, firstNameOf, generatePassword, joinFullName, listMembers,
+  setMemberPassword, setRole as saveRole, updateMemberProfile, type Member, type MemberProfile, type MemberRole,
 } from '../utils/members';
 import { applyOwnProfile, useCloudState } from '../utils/cloudSync';
 
@@ -18,6 +18,47 @@ function fmtDate(iso: string | null): string {
 }
 
 type Message = { error: boolean; text: string } | null;
+
+// 今日（YYYY-MM-DD。生年月日の入力欄の上限に使う）
+function todayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** 生年月日・入社日の入力欄（スキル表の年齢・勤務年数に使う。空にすると未設定） */
+function DateFields({ idPrefix, birthDate, hireDate, disabled, onBirthDate, onHireDate }: {
+  idPrefix: string; birthDate: string; hireDate: string; disabled?: boolean;
+  onBirthDate: (v: string) => void; onHireDate: (v: string) => void;
+}) {
+  return (
+    <>
+      <div className="form-row">
+        <label htmlFor={`${idPrefix}-birth-date`}>生年月日</label>
+        <input
+          id={`${idPrefix}-birth-date`}
+          type="date"
+          min="1900-01-01"
+          max={todayStr()}
+          disabled={disabled}
+          value={birthDate}
+          onChange={(e) => onBirthDate(e.target.value)}
+        />
+      </div>
+      <div className="form-row">
+        <label htmlFor={`${idPrefix}-hire-date`}>入社日</label>
+        <input
+          id={`${idPrefix}-hire-date`}
+          type="date"
+          min="1900-01-01"
+          max="2100-12-31"
+          disabled={disabled}
+          value={hireDate}
+          onChange={(e) => onHireDate(e.target.value)}
+        />
+      </div>
+    </>
+  );
+}
 
 function MessageLine({ message }: { message: Message }) {
   if (!message) return null;
@@ -91,13 +132,15 @@ function PasswordForm({ member, onDone, onCancel }: {
   );
 }
 
-/** 社員番号・苗字・名前を変える欄（勤務表などの書類の氏名・PDF のファイル名・印鑑に使う） */
+/** 社員番号・苗字・名前・生年月日・入社日を変える欄（書類の氏名・PDF のファイル名・印鑑・スキル表の年齢と勤務年数に使う） */
 function ProfileForm({ member, onDone, onCancel }: {
   member: Member; onDone: (profile: MemberProfile) => void; onCancel: () => void;
 }) {
   const [employeeId, setEmployeeId] = useState(member.employeeId);
   const [lastName, setLastName] = useState(member.lastName);
   const [firstName, setFirstName] = useState(() => firstNameOf(member.fullName, member.lastName));
+  const [birthDate, setBirthDate] = useState(member.birthDate);
+  const [hireDate, setHireDate] = useState(member.hireDate);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputId = (field: string) => `member-${field}-${member.userId}`;
@@ -108,10 +151,15 @@ function ProfileForm({ member, onDone, onCancel }: {
       setError('苗字と名前を入力してください');
       return;
     }
+    const dateError = checkProfileDates(birthDate, hireDate);
+    if (dateError) {
+      setError(dateError);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      onDone(await updateMemberProfile(member.userId, employeeId, lastName, firstName));
+      onDone(await updateMemberProfile(member.userId, { employeeId, lastName, firstName, birthDate, hireDate }));
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -162,7 +210,18 @@ function ProfileForm({ member, onDone, onCancel }: {
           placeholder="例: 太郎"
         />
       </div>
-      <p className="form-hint">勤務表・交通費・作業報告書・申請書の氏名と、PDFのファイル名・印鑑（苗字）に使います</p>
+      <DateFields
+        idPrefix={inputId('profile')}
+        birthDate={birthDate}
+        hireDate={hireDate}
+        disabled={busy}
+        onBirthDate={setBirthDate}
+        onHireDate={setHireDate}
+      />
+      <p className="form-hint">
+        氏名は勤務表・交通費・作業報告書・申請書・スキル表と、PDFのファイル名・印鑑（苗字）に使います。
+        生年月日・入社日は、スキル表の年齢・勤務年数の計算に使います
+      </p>
       {error && <p className="cloud-message cloud-message-error" role="alert">{error}</p>}
       <div className="cloud-actions">
         <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
@@ -217,6 +276,11 @@ function MemberCard({ member, isYou, onSaved, onProfileSaved }: {
           {member.employeeId
             ? <span className="member-employee-id">{member.employeeId}</span>
             : <span className="member-employee-id-unset">社員番号 未設定</span>}
+          {(!member.birthDate || !member.hireDate) && (
+            <span className="member-employee-id-unset">
+              {!member.birthDate && !member.hireDate ? '生年月日・入社日' : !member.birthDate ? '生年月日' : '入社日'} 未設定
+            </span>
+          )}
           {isYou && <span className="member-you">あなた</span>}
         </strong>
         <span className="member-meta">{member.email}</span>
@@ -292,6 +356,8 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
   const [employeeId, setEmployeeId] = useState('');
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [hireDate, setHireDate] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState(() => generatePassword());
   const [role, setRole] = useState<MemberRole>('member');
@@ -323,12 +389,17 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
       setCreateMessage({ error: true, text: '苗字と名前を入力してください' });
       return;
     }
+    const dateError = checkProfileDates(birthDate, hireDate);
+    if (dateError) {
+      setCreateMessage({ error: true, text: dateError });
+      return;
+    }
     const addr = email.trim();
     const fullName = joinFullName(lastName, firstName);
     setCreating(true);
     setCreateMessage(null);
     try {
-      const userId = await createAccount(addr, password, employeeId, lastName, firstName);
+      const userId = await createAccount(addr, password, { employeeId, lastName, firstName, birthDate, hireDate });
       let text = `${fullName}さん（${addr}）のアカウントを作りました。メールアドレスと初期パスワード「${password}」を本人に伝え、`
         + 'ログインしたら設定画面でパスワードを変えるよう伝えてください。';
       let error = false;
@@ -344,6 +415,8 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
       setEmployeeId('');
       setLastName('');
       setFirstName('');
+      setBirthDate('');
+      setHireDate('');
       setEmail('');
       setPassword(generatePassword());
       setRole('member');
@@ -359,7 +432,7 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
     <div className="members-tab">
       <h2>ユーザー管理</h2>
       <p className="hint">
-        社員のアカウントを作り、社員情報（社員番号・氏名）・役割の設定やパスワードの変更をします。この画面は管理者だけが使えます。
+        社員のアカウントを作り、社員情報（社員番号・氏名・生年月日・入社日）・役割の設定やパスワードの変更をします。この画面は管理者だけが使えます。
       </p>
       <ul className="member-roles">
         <li><strong>一般</strong>：自分のデータだけを見られます</li>
@@ -370,7 +443,8 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
       <h3>アカウントを作る</h3>
       <p className="hint">
         確認メールは送りません。作ったら、メールアドレスと初期パスワードを本人に伝えてください。
-        社員番号・苗字・名前は勤務表・交通費・作業報告書・申請書に印字され、印鑑も苗字から作られます。
+        社員番号・苗字・名前は勤務表・交通費・作業報告書・申請書・スキル表に印字され、印鑑も苗字から作られます。
+        生年月日・入社日からは、スキル表の年齢・勤務年数を自動で出します（あとからでも入れられます）。
         本人は変えられないため、あとから変えるときは下の一覧の「社員情報を変更」で変えてください。
       </p>
       <form onSubmit={handleCreate}>
@@ -413,6 +487,13 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
             placeholder="例: 太郎"
           />
         </div>
+        <DateFields
+          idPrefix="member-new"
+          birthDate={birthDate}
+          hireDate={hireDate}
+          onBirthDate={setBirthDate}
+          onHireDate={setHireDate}
+        />
         <div className="form-row">
           <label htmlFor="member-email">メールアドレス</label>
           <input
@@ -459,7 +540,7 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
 
       <h3>メンバー</h3>
       <p className="hint">
-        社員番号・氏名は「社員情報を変更」で変えます（自分の分もここで変えます）。
+        社員番号・氏名・生年月日・入社日は「社員情報を変更」で変えます（自分の分もここで変えます）。
         パスワードを忘れた人がいたら「パスワードを変更」で新しいパスワードを決め、本人に伝えてください。
         自分のパスワードは設定画面で変えます。
       </p>

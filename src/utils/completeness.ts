@@ -268,9 +268,19 @@ export function checkWorkReport(weeks: WeekReportData[], name: string): DocCompl
   return withNameCheck({ required: true, complete: issues.length === 0, missingDates: [], extraDates: [], issues }, name);
 }
 
-// スキル表: 月に依存しない書類。氏名が入力されていること
-export function checkSkillSheet(name: string): DocCompleteness {
-  const issues = name.trim() ? [] : ['スキル表の氏名が入力されていません'];
+// スキルシート・スキル一覧: 月に依存しない書類。氏名（管理者が「ユーザー管理」で設定）があること
+// スキルシートは年齢・勤務年数を出すため、dates を渡して生年月日・入社日があることも確かめる
+export function checkSkillSheet(
+  name: string, dates?: { birthDate?: string; hireDate?: string },
+): DocCompleteness {
+  const issues: string[] = [];
+  if (!name.trim()) issues.push('氏名が設定されていません（管理者が「ユーザー管理」で設定します）');
+  if (dates) {
+    const missing = [!dates.birthDate?.trim() && '生年月日', !dates.hireDate?.trim() && '入社日'].filter(Boolean);
+    if (missing.length > 0) {
+      issues.push(`${missing.join('・')}が設定されていません（年齢・勤務年数に使います。管理者が「ユーザー管理」で設定します）`);
+    }
+  }
   return { required: true, complete: issues.length === 0, missingDates: [], extraDates: [], issues };
 }
 

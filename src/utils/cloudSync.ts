@@ -443,30 +443,39 @@ function skillEmpty(): SkillSheet {
 // （PROFILE_WRITABLE。古い内容で管理者の変更を上書きしないように）
 // 印鑑の画像は PDF を出力するときに作るため保存しない。保存するのは本人が決めた印鑑の文字（seal_text。空なら苗字の印鑑）だけ
 // （以前の手書きサインの列 signature_* は使わない）
+// 生年月日・入社日（birth_date / hire_date）も管理者が決める（スキル表の年齢・勤務年数に使う。読み込むだけ）
 interface ProfileItem {
   employeeId: string; lastName: string; name: string; sealText: string;
+  birthDate: string; hireDate: string;
   startTime: string; endTime: string;
 }
 const PROFILE_EMPTY: ProfileItem = {
-  employeeId: '', lastName: '', name: '', sealText: '',
+  employeeId: '', lastName: '', name: '', sealText: '', birthDate: '', hireDate: '',
   startTime: DEFAULT_WORK_SETTINGS.standardStartTime, endTime: DEFAULT_WORK_SETTINGS.standardEndTime,
 };
 
 const profile = define<ProfileItem>({
   id: 'profile', table: 'profiles', label: '社員情報',
-  columns: ['employee_id', 'last_name', 'full_name', 'seal_text', 'standard_start_time', 'standard_end_time'],
+  columns: [
+    'employee_id', 'last_name', 'full_name', 'seal_text', 'birth_date', 'hire_date',
+    'standard_start_time', 'standard_end_time',
+  ],
   order: [], keyCols: [], conflict: 'user_id',
   items: () => {
     const p = loadUserProfile();
     const ws = loadWorkSettings();
     return [{
       employeeId: p.employeeId ?? '', lastName: p.lastName ?? '', name: loadName(), sealText: p.sealText ?? '',
+      birthDate: p.birthDate ?? '', hireDate: p.hireDate ?? '',
       startTime: ws.standardStartTime, endTime: ws.standardEndTime,
     }];
   },
   setItems: (items) => {
     const p = items[0] ?? PROFILE_EMPTY;
-    saveUserProfile({ ...loadUserProfile(), employeeId: p.employeeId, lastName: p.lastName, sealText: p.sealText });
+    saveUserProfile({
+      ...loadUserProfile(),
+      employeeId: p.employeeId, lastName: p.lastName, sealText: p.sealText, birthDate: p.birthDate, hireDate: p.hireDate,
+    });
     saveWorkSettings({
       ...loadWorkSettings(),
       standardStartTime: p.startTime || DEFAULT_WORK_SETTINGS.standardStartTime,
@@ -479,11 +488,14 @@ const profile = define<ProfileItem>({
     last_name: p.lastName ?? '',
     full_name: p.name ?? '',
     seal_text: p.sealText ?? '',
+    birth_date: p.birthDate ?? '',
+    hire_date: p.hireDate ?? '',
     standard_start_time: p.startTime || DEFAULT_WORK_SETTINGS.standardStartTime,
     standard_end_time: p.endTime || DEFAULT_WORK_SETTINGS.standardEndTime,
   }),
   from: (row) => ({
     employeeId: str(row.employee_id), lastName: str(row.last_name), name: str(row.full_name), sealText: str(row.seal_text),
+    birthDate: str(row.birth_date), hireDate: str(row.hire_date),
     startTime: str(row.standard_start_time), endTime: str(row.standard_end_time),
   }),
   empty: PROFILE_EMPTY,
@@ -492,10 +504,15 @@ const profile = define<ProfileItem>({
 const PROFILE_WRITABLE = ['seal_text', 'standard_start_time', 'standard_end_time'];
 
 // 管理者が「ユーザー管理」で自分の社員情報を変えたとき、メモリ上の内容を合わせる（データベースは保存済み）
-export function applyOwnProfile(p: { employeeId: string; lastName: string; fullName: string }) {
+export function applyOwnProfile(p: {
+  employeeId: string; lastName: string; fullName: string; birthDate: string; hireDate: string;
+}) {
   if (viewAs) return; // メンバーのデータを開いている間はユーザー管理を使えない
   withoutTracking(() => {
-    saveUserProfile({ ...loadUserProfile(), employeeId: p.employeeId, lastName: p.lastName });
+    saveUserProfile({
+      ...loadUserProfile(),
+      employeeId: p.employeeId, lastName: p.lastName, birthDate: p.birthDate, hireDate: p.hireDate,
+    });
     saveName(p.fullName);
   });
   setState({}); // 画面に社員情報を読み直させる

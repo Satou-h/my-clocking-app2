@@ -3,6 +3,7 @@
 import { PDFDocument, type PDFPage } from 'pdf-lib';
 import type { SkillEntry, Certification, SkillSheetProfile, WorkHistoryEntry } from '../types/skill';
 import { fmtYearMonth } from './workHistory';
+import type { SkillAutoInfo } from './skillAuto';
 import { C, createPainter, downloadPdf, drawParagraph, embedAppFont, withPdfFont, type Painter } from './pdfKit';
 
 const W = 841.89, H = 595.28; // A4 横
@@ -46,25 +47,28 @@ function drawHeadRow(p: Painter, x: number, y: number, h: number, cols: [string,
 // スキルシート（情報処理技術者 経歴書）
 // ══════════════════════════════════════════════════════════════════════════════
 
+// 氏名・年齢・勤務年数（auto）は、管理者が「ユーザー管理」で設定した氏名・生年月日・入社日から出したものを使う
+// （スキル表に以前保存した profile.name / age / totalExperience は使わない）
 export async function buildSkillSheetPdf(
   fontBytes: ArrayBuffer | Uint8Array,
+  auto: SkillAutoInfo,
   profile: SkillSheetProfile,
   entries: SkillEntry[],
   certifications: Certification[],
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const font = await embedAppFont(doc, fontBytes);
-  doc.setTitle(`情報処理技術者 経歴書 ${profile.name}`);
+  doc.setTitle(`情報処理技術者 経歴書 ${auto.name}`);
 
   const page = doc.addPage([W, H]);
   const p = createPainter(page, font);
-  drawHeader(p, '情報処理技術者 経歴書', profile.name, '※同プロジェクトで複数の言語等を扱った場合は期間の重複があります');
+  drawHeader(p, '情報処理技術者 経歴書', auto.name, '※同プロジェクトで複数の言語等を扱った場合は期間の重複があります');
 
-  // ── 基本情報（年齢・経験年数・所属会社・住所・最寄駅） ────────────────────
+  // ── 基本情報（年齢・勤務年数・所属会社・住所・最寄駅） ────────────────────
   const infoY = M.t + 60, infoH = 40;
   const info: [string, string, number][] = [
-    ['年齢', profile.age ? `${profile.age}才` : '', 80],
-    ['経験年数', profile.totalExperience, 110],
+    ['年齢', auto.age ? `${auto.age}才` : '', 80],
+    ['勤務年数', auto.serviceLength, 110],
     ['所属会社', profile.company, 210],
     ['住所', profile.address, 0],
     ['最寄駅', profile.nearestStation, 150],
@@ -152,13 +156,14 @@ export async function buildSkillSheetPdf(
 }
 
 export async function printSkillSheet(
+  auto: SkillAutoInfo,
   profile: SkillSheetProfile,
   entries: SkillEntry[],
   certifications: Certification[],
   employeeId = '',
   lastName = '',
 ): Promise<void> {
-  const bytes = await withPdfFont((fontBytes) => buildSkillSheetPdf(fontBytes, profile, entries, certifications));
+  const bytes = await withPdfFont((fontBytes) => buildSkillSheetPdf(fontBytes, auto, profile, entries, certifications));
   downloadPdf(bytes, filename('20_スキルシート', employeeId, lastName));
 }
 

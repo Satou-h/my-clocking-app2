@@ -32,6 +32,9 @@ export interface UserProfile {
   employeeId: string;
   lastName: string;
   sealText?: string;
+  // 生年月日・入社日（YYYY-MM-DD。未設定は空）。管理者が「ユーザー管理」で設定し、スキル表の年齢・勤務年数に使う
+  birthDate?: string;
+  hireDate?: string;
 }
 
 // 本人の印鑑に入れる文字（本人が決めた文字。決めていなければ苗字）

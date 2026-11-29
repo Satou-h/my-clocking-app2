@@ -10,6 +10,7 @@
  *   氏名（full_name）に入れる（勤務表などの書類の氏名・ファイル名に使い、印鑑も苗字から作られる。
  *   本人は変えられず、あとから変えるときは管理者が admin-update-member で変える）
  *   社員番号はほかの人と同じものにはできない（PDF のファイル名に使うため）
+ *   生年月日・入社日（スキル表の年齢・勤務年数に使う）も送られていれば birth_date / hire_date に入れる
  *   役割と上長は、アプリが作成後に admin_set_member で設定する
  *
  * デプロイ: Supabase の MCP（deploy_edge_function）または supabase functions deploy admin-create-user --no-verify-jwt
@@ -47,6 +48,20 @@ const cleanName = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
 // 社員番号は空白を含めない
 const cleanEmployeeId = (v: unknown) => String(v ?? '').replace(/\s+/g, '');
 
+// 日付（YYYY-MM-DD）。空なら null（未設定）、実在しない日付・範囲外なら undefined
+function cleanDate(v: unknown): string | null | undefined {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return undefined;
+  const d = new Date(`${s}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== s) return undefined;
+  if (s < '1900-01-01' || s > '2100-12-31') return undefined;
+  return s;
+}
+
+// 日本時間の今日（YYYY-MM-DD）
+const todayJst = () => new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
   if (req.method !== 'POST') return json(405, { error: 'POST で呼び出してください' });
@@ -67,7 +82,10 @@ Deno.serve(async (req) => {
   if (meError) return json(500, { error: meError.message });
   if (me?.role !== 'admin') return json(403, { error: 'アカウントを作れるのは管理者だけです' });
 
-  let body: { email?: unknown; password?: unknown; lastName?: unknown; firstName?: unknown; employeeId?: unknown };
+  let body: {
+    email?: unknown; password?: unknown; lastName?: unknown; firstName?: unknown; employeeId?: unknown;
+    birthDate?: unknown; hireDate?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -79,6 +97,9 @@ Deno.serve(async (req) => {
   const lastName = cleanName(body.lastName);
   const firstName = cleanName(body.firstName);
   const employeeId = cleanEmployeeId(body.employeeId);
+  // 生年月日・入社日も省略できる
+  const birthDate = cleanDate(body.birthDate);
+  const hireDate = cleanDate(body.hireDate);
   if (!EMAIL_RE.test(email)) return json(400, { error: 'メールアドレスの形式が正しくありません' });
   if (password.length < 6) return json(400, { error: '初期パスワードは6文字以上にしてください' });
   if (firstName && !lastName) return json(400, { error: '苗字を入力してください' });
@@ -87,6 +108,12 @@ Deno.serve(async (req) => {
   }
   if (employeeId.length > EMPLOYEE_ID_MAX) {
     return json(400, { error: `社員番号は${EMPLOYEE_ID_MAX}文字以内にしてください` });
+  }
+  if (birthDate === undefined) return json(400, { error: '生年月日の日付が正しくありません' });
+  if (hireDate === undefined) return json(400, { error: '入社日の日付が正しくありません' });
+  if (birthDate && birthDate > todayJst()) return json(400, { error: '生年月日に今日より後の日付は入れられません' });
+  if (birthDate && hireDate && hireDate <= birthDate) {
+    return json(400, { error: '入社日は生年月日より後の日付にしてください' });
   }
 
   // 社員番号がほかの人と重ならないか
@@ -112,9 +139,11 @@ Deno.serve(async (req) => {
   }
   const userId = data.user.id;
 
-  if (lastName || employeeId) {
+  if (lastName || employeeId || birthDate || hireDate) {
     const values: Record<string, string> = {};
     if (employeeId) values.employee_id = employeeId;
+    if (birthDate) values.birth_date = birthDate;
+    if (hireDate) values.hire_date = hireDate;
     if (lastName) {
       // 氏名は苗字と名前を全角スペースで区切る
       values.last_name = lastName;
@@ -126,7 +155,7 @@ Deno.serve(async (req) => {
       // 社員番号・苗字・氏名が入っていないアカウントを残さない（作り直せるように消す）
       await admin.auth.admin.deleteUser(userId);
       const reason = profileError?.message ?? 'プロフィールが見つかりません';
-      return json(500, { error: `社員番号・苗字・氏名を保存できなかったため、アカウントを作りませんでした（${reason}）` });
+      return json(500, { error: `社員情報を保存できなかったため、アカウントを作りませんでした（${reason}）` });
     }
   }
   return json(200, { userId, email });

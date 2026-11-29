@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { WorkSettings } from '../types/attendance';
 import type { UserProfile } from '../utils/storage';
 import { loadTheme, saveTheme, type Theme } from '../utils/theme';
+import { fmtJaDate } from '../utils/skillAuto';
 import TimeSelect from './TimeSelect';
 import CloudSyncPanel from './CloudSyncPanel';
 
@@ -39,8 +40,9 @@ export default function WorkSettingsForm({
 
       <h3>社員情報</h3>
       <p className="hint">
-        勤務表・交通費・作業報告書・申請書のPDFに印字されます。印鑑の文字は「印鑑」の画面で設定します（設定するまで提出できません）。
-        社員番号・氏名は管理者が「ユーザー管理」で設定します。
+        勤務表・交通費・作業報告書・申請書・スキル表のPDFに印字されます。生年月日・入社日からは、スキル表の年齢・勤務年数を自動で出します。
+        印鑑の文字は「印鑑」の画面で設定します（設定するまで提出できません）。
+        社員番号・氏名・生年月日・入社日は管理者が「ユーザー管理」で設定します。
       </p>
       <div className="settings-info settings-profile">
         <div className="info-grid">
@@ -51,6 +53,14 @@ export default function WorkSettingsForm({
           <div className="info-item">
             <span className="info-label">氏名</span>
             <span className="info-value">{fullName.trim() || userProfile.lastName.trim() || '未設定'}</span>
+          </div>
+          <div className="info-item">
+            <span className="info-label">生年月日</span>
+            <span className="info-value">{fmtJaDate(userProfile.birthDate) || '未設定'}</span>
+          </div>
+          <div className="info-item">
+            <span className="info-label">入社日</span>
+            <span className="info-value">{fmtJaDate(userProfile.hireDate) || '未設定'}</span>
           </div>
         </div>
       </div>
