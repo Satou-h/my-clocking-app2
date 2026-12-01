@@ -1,4 +1,5 @@
 import type { AttendanceRecord, WorkSettings } from '../types/attendance';
+import { HALF_TRANSFER_HOLIDAY_TYPES, skipsLateEarly } from '../types/attendance';
 import {
   calcWorkMinutes, calcOvertimeMinutes, calcLateNightMinutes, calcLateNightOvertimeMinutes,
   isLateArrival, isEarlyDeparture, getEffectiveBreak,
@@ -20,7 +21,8 @@ export interface MonthlySummary {
 
 export const isWorkType = (type: string) =>
   type === 'work' || type === 'am_leave' || type === 'pm_leave'
-  || type === 'scheduled_holiday_work' || type === 'legal_holiday_work' || type === 'transfer_holiday_work';
+  || type === 'scheduled_holiday_work' || type === 'legal_holiday_work' || type === 'transfer_holiday_work'
+  || HALF_TRANSFER_HOLIDAY_TYPES.has(type as AttendanceRecord['type']);
 
 // 月次集計（実際の登録レコードのみ）
 export function calcMonthlySummary(
@@ -41,7 +43,7 @@ export function calcMonthlySummary(
       const lnOt = calcLateNightOvertimeMinutes(r.type, r.clockIn, r.clockOut, effBreak);
       const refStart = r.customStartTime ?? workSettings.standardStartTime;
       const refEnd = r.customEndTime ?? workSettings.standardEndTime;
-      const isHalf = r.type === 'am_leave' || r.type === 'pm_leave';
+      const isHalf = skipsLateEarly(r);
       const late = !isHalf && isLateArrival(r.clockIn, refStart);
       const early = !isHalf && isEarlyDeparture(r.clockOut, refEnd, r.clockIn);
       // 所定休日出勤は全時間を残業に加算、法定休日出勤は専用集計

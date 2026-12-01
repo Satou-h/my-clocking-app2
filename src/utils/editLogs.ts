@@ -200,7 +200,9 @@ function diffList(
 const ATTENDANCE_FIELDS: FieldDef[] = [
   { key: 'work_date', label: '日付', format: fmtDate, inSubject: true },
   { key: 'type', label: '種別', format: labelOf(ATTENDANCE_TYPE_LABELS) },
+  { key: 'transfer_half_work', label: '半日の振替休日出勤', format: yesNo, omitAlone: 'いいえ' },
   { key: 'transfer_date', label: '振替休日', format: fmtDate },
+  { key: 'transfer_date2', label: '振替休日（2回目）', format: fmtDate },
   { key: 'work_location', label: '勤務区分', format: labelOf(WORK_LOCATION_LABELS), omitAlone: WORK_LOCATION_LABELS.site },
   { key: 'kisha_switch_time', label: '現場と自社の切替時刻' },
   { key: 'clock_in', label: '出勤時間' },

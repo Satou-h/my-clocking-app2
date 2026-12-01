@@ -639,6 +639,8 @@ h3 {
 .row-legal_holiday_work td { background: var(--deep-row); }
 .row-transfer_holiday_work td { background: var(--purple-row); }
 .row-transfer_holiday td { background: var(--teal-row); }
+.row-am_transfer_holiday td,
+.row-pm_transfer_holiday td { background: var(--teal-row); }
 .row-off td { background: var(--row-off); color: var(--text-faint); }
 .row-off .dow-sun { color: var(--sun-faint); }
 .row-off .dow-sat { color: var(--sat-faint); }
@@ -664,6 +666,8 @@ h3 {
 .badge-legal_holiday_work { background: var(--deep-bg); color: var(--deep-fg); }
 .badge-transfer_holiday_work { background: var(--purple-bg); color: var(--purple-fg); }
 .badge-transfer_holiday { background: var(--teal-bg); color: var(--teal-fg); }
+.badge-am_transfer_holiday,
+.badge-pm_transfer_holiday { background: var(--teal-bg); color: var(--teal-fg); }
 .transfer-date-note { margin-left: 4px; font-size: 11px; color: var(--purple-fg); }
 .badge-no-transport { background: var(--green-bg); color: var(--green-fg); margin-left: 4px; }
 .badge-kisha { background: var(--teal-bg); color: var(--teal-fg); margin-left: 4px; }
@@ -1158,6 +1162,8 @@ h3 {
 .att-chip-legal_holiday_work     { background: var(--deep-bg); color: var(--deep-fg); }
 .att-chip-transfer_holiday_work  { background: var(--purple-bg); color: var(--purple-fg); }
 .att-chip-transfer_holiday       { background: var(--teal-bg); color: var(--teal-fg); }
+.att-chip-am_transfer_holiday,
+.att-chip-pm_transfer_holiday    { background: var(--teal-bg); color: var(--teal-fg); }
 .badge-roundtrip { background: var(--sky-bg); color: var(--sky-fg); }
 .badge-oneway    { background: var(--pink-bg); color: var(--pink-fg); }
 .td-amount { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }

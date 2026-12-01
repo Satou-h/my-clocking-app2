@@ -1,6 +1,9 @@
 import { useState } from 'react';
-import type { AttendanceRecord, AttendanceType, WorkLocation, WorkSettings } from '../types/attendance';
-import { ATTENDANCE_TYPE_LABELS, WORK_LOCATION_LABELS } from '../types/attendance';
+import type { AttendanceRecord, AttendanceType, TransferMode, WorkLocation, WorkSettings } from '../types/attendance';
+import {
+  ATTENDANCE_TYPE_LABELS, WORK_LOCATION_LABELS, HALF_DAY_OFF_TYPES, HALF_TRANSFER_HOLIDAY_TYPES, transferModeOf,
+} from '../types/attendance';
+import { fmtDateShort, transferDatesOf } from '../utils/completeness';
 import {
   generateId, calcWorkMinutes, calcOvertimeMinutes,
   calcLateNightMinutes, calcLateNightOvertimeMinutes, isLateArrival, isEarlyDeparture, formatMinutes, getEffectiveBreak,
@@ -21,7 +24,17 @@ interface Props {
 const today = todayStr;
 
 // 勤務区分（現場・帰社）と在宅を選べる種別。休暇・欠勤などは選べない
-const LOCATION_TYPES = new Set<AttendanceType>(['work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'legal_holiday_work', 'transfer_holiday_work']);
+const LOCATION_TYPES = new Set<AttendanceType>([
+  'work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'legal_holiday_work', 'transfer_holiday_work',
+  'am_transfer_holiday', 'pm_transfer_holiday',
+]);
+
+// 振替休日出勤の振替休日の取り方ごとの案内
+const TRANSFER_MODE_HINTS: Record<TransferMode, string> = {
+  full: '休日に1日出勤し、振替休日を1日取ります。指定した日を「振替休日」として登録し、休暇申請書を作成する必要があります。',
+  split: '休日に1日出勤し、振替休日を半日ずつ2回に分けて取ります。指定した2日をそれぞれ「午前振休」か「午後振休」として登録し、休暇申請書を作成する必要があります。',
+  half: '休日に半日出勤し、振替休日を半日取ります。指定した日を「午前振休」か「午後振休」として登録し、休暇申請書を作成する必要があります。',
+};
 
 export default function AttendanceForm({ existingRecord, records, workSettings, onSave, onSaveMultiple, onCancel }: Props) {
   const [date, setDate] = useState(existingRecord?.date ?? today());
@@ -50,6 +63,10 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
   const [workLocation, setWorkLocation] = useState<WorkLocation>(existingRecord ? getWorkLocation(existingRecord) : 'site');
   const [kishaSwitchTime, setKishaSwitchTime] = useState(existingRecord?.kishaSwitchTime ?? DEFAULT_KISHA_SWITCH_TIME);
   const [transferDate, setTransferDate] = useState(existingRecord?.transferDate ?? '');
+  const [transferDate2, setTransferDate2] = useState(existingRecord?.transferDate2 ?? '');
+  const [transferMode, setTransferMode] = useState<TransferMode>(
+    existingRecord?.type === 'transfer_holiday_work' ? transferModeOf(existingRecord) : 'full',
+  );
 
   function buildDateRange(from: string, to: string): string[] {
     const dates: string[] = [];
@@ -72,9 +89,13 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
   const rangeCount = useRange && dateTo >= date ? buildDateRange(date, dateTo).length : 0;
 
   const needsTime = type === 'work' || type === 'absence' || type === 'am_leave' || type === 'pm_leave'
-    || type === 'scheduled_holiday_work' || type === 'legal_holiday_work' || type === 'transfer_holiday_work';
+    || type === 'scheduled_holiday_work' || type === 'legal_holiday_work' || type === 'transfer_holiday_work'
+    || HALF_TRANSFER_HOLIDAY_TYPES.has(type);
   const isTransferWork = type === 'transfer_holiday_work';
-  const isHalfLeave = type === 'am_leave' || type === 'pm_leave';
+  // 半日休む日（午前休・午後休・午前振休・午後振休）。遅刻・早退は見ず、この日の基準時間も変えない
+  const isHalfLeave = HALF_DAY_OFF_TYPES.has(type);
+  // 遅刻・早退を見ない日（半日休む日と、半日の振替休日出勤）
+  const skipLateEarly = isHalfLeave || (isTransferWork && transferMode === 'half');
   const canToggleNoTransport = needsTime && type !== 'absence';
   const canSetLocation = LOCATION_TYPES.has(type);
   const isHalfKisha = workLocation === 'am_kisha' || workLocation === 'pm_kisha';
@@ -100,6 +121,21 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
       : withFixedNotes(notes, 'site', workFromHome ? false : undefined));
   }
 
+  // 種別の一覧から選んだとき。午前振休・午後振休は、午前休・午後休のクイック入力と同じ時刻を入れておく
+  function handleTypeSelect(t: AttendanceType) {
+    if (t === type) return;
+    if (t === 'am_transfer_holiday') {
+      setClockIn('13:00');
+      setClockOut(workSettings.standardEndTime);
+      setBreakMinutes('0');
+    } else if (t === 'pm_transfer_holiday') {
+      setClockIn(workSettings.standardStartTime);
+      setClockOut('12:00');
+      setBreakMinutes('0');
+    }
+    handleTypeChange(t);
+  }
+
   const siteMins = canSetLocation && isHalfKisha && clockIn && clockOut
     ? calcSiteWorkMinutes({
         id: '', date, type, clockIn, clockOut,
@@ -122,8 +158,8 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
       overtime: calcOvertimeMinutes(work),
       lateNight: calcLateNightMinutes(clockIn, clockOut),
       lateNightOvertime: calcLateNightOvertimeMinutes(type, clockIn, clockOut, effBreak),
-      late: !isHalfLeave && isLateArrival(clockIn, effectiveStart),
-      early: !isHalfLeave && isEarlyDeparture(clockOut, effectiveEnd, clockIn),
+      late: !skipLateEarly && isLateArrival(clockIn, effectiveStart),
+      early: !skipLateEarly && isEarlyDeparture(clockOut, effectiveEnd, clockIn),
     };
   })();
 
@@ -188,23 +224,39 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
       workLocation: canSetLocation && workLocation !== 'site' ? workLocation : undefined,
       kishaSwitchTime: canSetLocation && isHalfKisha ? kishaSwitchTime : undefined,
       transferDate: isTransferWork ? transferDate : undefined,
+      transferDate2: isTransferWork && transferMode === 'split' ? transferDate2 : undefined,
+      transferHalfWork: isTransferWork && transferMode === 'half' ? true : undefined,
     };
 
-    // 振替休日出勤：代わりに取得する振替休日の日付が必須
+    // 振替休日出勤：代わりに取得する振替休日の日付が必須（半日ずつ2回に分けるときは2日とも）
     if (isTransferWork) {
       if (useRange) { setError('振替休日出勤は1日ずつ登録してください（振替休日の日付を指定するため）'); return; }
-      if (!transferDate) { setError('振替休日の日付を入力してください'); return; }
-      if (transferDate === date) { setError('振替休日には出勤日と異なる日付を指定してください'); return; }
-      const duplicate = records.find((r) =>
-        r.type === 'transfer_holiday_work' && r.transferDate === transferDate && r.id !== existingRecord?.id);
-      if (duplicate) {
-        setError(`${transferDate} は ${duplicate.date} の振替休日出勤の振替休日として指定済みです`);
+      const isSplit = transferMode === 'split';
+      if (!transferDate) { setError(isSplit ? '1回目の振替休日の日付を入力してください' : '振替休日の日付を入力してください'); return; }
+      if (isSplit && !transferDate2) { setError('2回目の振替休日の日付を入力してください'); return; }
+      const dates = isSplit ? [transferDate, transferDate2] : [transferDate];
+      if (dates.includes(date)) { setError('振替休日には出勤日と異なる日付を指定してください'); return; }
+      if (isSplit && transferDate === transferDate2) {
+        setError('2回の振替休日には別々の日付を指定してください（同じ日に午前・午後とも休むときは、取り方を「1日」にしてください）');
         return;
       }
-      const target = records.find((r) => r.date === transferDate);
-      if (target && target.type !== 'transfer_holiday') {
-        setError(`${transferDate} には「${ATTENDANCE_TYPE_LABELS[target.type]}」が登録されています。振替休日に変更してから指定してください`);
-        return;
+      const wantHalf = transferMode !== 'full';
+      for (const d of dates) {
+        const duplicate = records.find((r) =>
+          r.type === 'transfer_holiday_work' && r.id !== existingRecord?.id && transferDatesOf(r).includes(d));
+        if (duplicate) {
+          setError(`${fmtDateShort(d)} は ${fmtDateShort(duplicate.date)} の振替休日出勤の振替休日として指定済みです`);
+          return;
+        }
+        const target = records.find((r) => r.date === d);
+        if (target && wantHalf && !HALF_TRANSFER_HOLIDAY_TYPES.has(target.type)) {
+          setError(`${fmtDateShort(d)} には「${ATTENDANCE_TYPE_LABELS[target.type]}」が登録されています。半日の振替休日なので、午前振休か午後振休に変更してから指定してください`);
+          return;
+        }
+        if (target && !wantHalf && target.type !== 'transfer_holiday') {
+          setError(`${fmtDateShort(d)} には「${ATTENDANCE_TYPE_LABELS[target.type]}」が登録されています。振替休日に変更してから指定してください`);
+          return;
+        }
       }
     }
 
@@ -218,7 +270,9 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
 
     // 法定休日出勤：新規登録時のみ同週 月〜土 の出勤記録を確認
     if (type === 'legal_holiday_work' && !existingRecord) {
-      const WORK_TYPES = new Set(['work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'transfer_holiday_work']);
+      const WORK_TYPES = new Set([
+        'work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'transfer_holiday_work', 'am_transfer_holiday', 'pm_transfer_holiday',
+      ]);
       const recordMap = new Map(records.map((r) => [r.date, r]));
       const [y, m, d] = date.split('-').map(Number);
       const target = new Date(y, m - 1, d);
@@ -305,7 +359,7 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
 
       <div className="form-row">
         <label>種別</label>
-        <select value={type} onChange={(e) => handleTypeChange(e.target.value as AttendanceType)}>
+        <select value={type} onChange={(e) => handleTypeSelect(e.target.value as AttendanceType)}>
           {(Object.entries(ATTENDANCE_TYPE_LABELS) as [AttendanceType, string][]).map(([v, l]) => (
             <option key={v} value={v}>{l}</option>
           ))}
@@ -313,14 +367,65 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
       </div>
 
       {isTransferWork && (
-        <div className="form-row">
-          <label>振替休日</label>
-          <input type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} />
-        </div>
+        <>
+          <div className="form-row">
+            <label id="transfer-work-label">出勤</label>
+            <div className="segmented" role="radiogroup" aria-labelledby="transfer-work-label">
+              {([['full', '1日'], ['half', '半日']] as const).map(([v, l]) => {
+                const active = v === 'half' ? transferMode === 'half' : transferMode !== 'half';
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    className={`segmented-item ${active ? 'active' : ''}`}
+                    onClick={() => { if (!active) setTransferMode(v); }}
+                  >
+                    {l}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {transferMode !== 'half' && (
+            <div className="form-row">
+              <label id="transfer-mode-label">振替休日の取り方</label>
+              <div className="segmented" role="radiogroup" aria-labelledby="transfer-mode-label">
+                {([['full', '1日'], ['split', '半日×2回']] as const).map(([v, l]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={transferMode === v}
+                    className={`segmented-item ${transferMode === v ? 'active' : ''}`}
+                    onClick={() => setTransferMode(v)}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="form-row">
+            <label>
+              {transferMode === 'split' ? '振替休日（1回目・半日）' : transferMode === 'half' ? '振替休日（半日）' : '振替休日'}
+            </label>
+            <input type="date" value={transferDate} onChange={(e) => setTransferDate(e.target.value)} />
+          </div>
+          {transferMode === 'split' && (
+            <div className="form-row">
+              <label>振替休日（2回目・半日）</label>
+              <input type="date" value={transferDate2} onChange={(e) => setTransferDate2(e.target.value)} />
+            </div>
+          )}
+          <p className="form-hint">{TRANSFER_MODE_HINTS[transferMode]}</p>
+        </>
       )}
-      {isTransferWork && (
+      {HALF_TRANSFER_HOLIDAY_TYPES.has(type) && (
         <p className="form-hint">
-          振替休日出勤を登録した場合、指定した日を「振替休日」として登録し、休暇申請書を作成する必要があります。
+          {type === 'am_transfer_holiday' ? '午前を振替休日として休み、午後に勤務する日です。' : '午後を振替休日として休み、午前に勤務する日です。'}
+          勤務した時間を入力してください。振替休日出勤の入力で、出勤を「半日」にするか振替休日の取り方を「半日×2回」にして、この日を指定してください。
         </p>
       )}
 

@@ -14,6 +14,7 @@ import {
   type DocCompleteness,
 } from './completeness';
 import { loadAllWeeks, loadName } from './workReport';
+import { isWorkType } from './summary';
 
 export interface MonthDocItem {
   key: DocKey;
@@ -44,10 +45,6 @@ export function useWorkTimeCheck(totalWorkMins: number) {
 }
 
 export type WorkTimeCheck = ReturnType<typeof useWorkTimeCheck>;
-
-const isWorkType = (t: string) =>
-  t === 'work' || t === 'am_leave' || t === 'pm_leave'
-  || t === 'scheduled_holiday_work' || t === 'legal_holiday_work' || t === 'transfer_holiday_work';
 
 // 書類ごとの入力状況と、PDFの作成・検算に使うデータ
 export function buildMonthDocs(

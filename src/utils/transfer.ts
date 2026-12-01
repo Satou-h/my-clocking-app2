@@ -6,6 +6,7 @@
  * 付加情報 : 基準時間（勤務設定・日ごとの変更）、社員番号、苗字、対象月の有給残日数（月初）、氏名
  * 在宅    : QR・カナコードとも形式番号を上げずに末尾へ付け足している（在宅ブロック参照）
  * 休暇の日ごとの理由: 在宅ブロックのさらに後ろに、同じく形式番号を上げずに付け足している（日ごとの理由ブロック参照）
+ * 半日の振替休日: 日ごとの理由ブロックのさらに後ろに、同じく形式番号を上げずに付け足している（振替の取り方ブロック参照）
  */
 
 import type { AttendanceRecord, AttendanceType, WorkLocation, WorkSettings } from '../types/attendance';
@@ -19,16 +20,18 @@ import { generateId, getWorkLocation } from './storage';
 import { EMPTY_WEEK, WEEK_LABELS } from './workReport';
 
 // ── 型コード ───────────────────────────────────────────────────────────────────
+// 4ビット（0〜15）。午前振休・午後振休（11・12）は以前の版では出勤として読まれる
 const TYPE_ENCODE: Partial<Record<AttendanceType, number>> = {
   work: 0, paid_leave: 1, planned_paid_leave: 2, holiday: 3,
   absence: 4, am_leave: 5, pm_leave: 6,
   scheduled_holiday_work: 7, legal_holiday_work: 8,
   transfer_holiday_work: 9, transfer_holiday: 10,
+  am_transfer_holiday: 11, pm_transfer_holiday: 12,
 };
 const TYPE_DECODE: AttendanceType[] = [
   'work', 'paid_leave', 'planned_paid_leave', 'holiday',
   'absence', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'legal_holiday_work',
-  'transfer_holiday_work', 'transfer_holiday',
+  'transfer_holiday_work', 'transfer_holiday', 'am_transfer_holiday', 'pm_transfer_holiday',
 ];
 
 // ── 時刻ヘルパー ──────────────────────────────────────────────────────────────
@@ -365,6 +368,36 @@ function decodeLeaveEntryReasons(r: ByteReader, apps?: TransferApplications) {
   }
 }
 
+// ── 振替の取り方ブロック ─────────────────────────────────────────────────────
+// [count:1] + count × [record_index:1][flags:1][date2:1]
+// flags: bit0 = 半日の振替休日出勤 / date2: 2回目の振替休日の出勤日からの日数差 + 64（0 = なし。勤怠レコードの振替休日と同じ形）
+// 1日出勤・振替休日1日（以前からの形）の振替休日出勤は含めない。
+// 日ごとの理由ブロックの後ろに形式番号を上げずに付け足している。以前の版は読まないので、1回目の振替休日だけが届く。
+// このブロックが無いコードは、どの振替休日出勤も1日出勤・振替休日1日として読む
+function encodeTransferModes(recs: AttendanceRecord[]): number[] {
+  const items = recs
+    .map((r, i) => ({ r, i }))
+    .filter(({ r, i }) => r.type === 'transfer_holiday_work' && (r.transferHalfWork || r.transferDate2) && i < 256);
+  const out = [items.length];
+  for (const { r, i } of items) {
+    out.push(i, r.transferHalfWork ? 1 : 0, r.transferHalfWork ? 0 : encodeTransferOffset(r.date, r.transferDate2));
+  }
+  return out;
+}
+
+function decodeTransferModes(r: ByteReader, recs: AttendanceRecord[]) {
+  if (r.atEnd()) return;
+  const count = r.u8();
+  for (let i = 0; i < count; i++) {
+    const rec = recs[r.u8()];
+    const flags = r.u8();
+    const date2 = r.u8();
+    if (!rec || rec.type !== 'transfer_holiday_work') continue;
+    if (flags & 1) rec.transferHalfWork = true;
+    else rec.transferDate2 = decodeTransferOffset(rec.date, date2);
+  }
+}
+
 // ── 交通費の行先・出発地・到着地ブロック ─────────────────────────────────────────
 // 同じ経路が毎日並ぶことが多いため、文字列は重複を除いた表にして番号で参照する
 // [str_count:1] + str_count × [len:1][UTF-8]
@@ -479,7 +512,8 @@ function decodeWorkReport(r: ByteReader, meta: TransferMeta): TransferWorkReport
 //   + entry_count × [日付:16][休暇種別:1] + [理由: 長文])
 // [le_count:1] + le_count × ([申請日:16][氏名: 短文][遅刻=0 / 早退=1:1][対象日:16]
 //   [予定時刻・実際の時刻:24] + [理由: 長文])
-const LEAVE_TYPES: LeaveType[] = ['paid_leave', 'am_leave', 'pm_leave', 'transfer_holiday'];
+// 午前振休・午後振休（4・5）は以前の版では一日有給として読まれる
+const LEAVE_TYPES: LeaveType[] = ['paid_leave', 'am_leave', 'pm_leave', 'transfer_holiday', 'am_transfer_holiday', 'pm_transfer_holiday'];
 
 function encodeApplications(apps?: TransferApplications): number[] {
   const out: number[] = [];
@@ -657,7 +691,7 @@ export function encodeMonth(
     ...encodeMeta(recs, meta), ...encodeNotes(recs),
     ...trpBytes, ...encodeNotes(trpRecs), ...encodeRouteTexts(trpRecs),
     ...encodePaidLeave(meta), ...encodeDocs(meta, docs), ...encodeWorkLocations(recs), ...encodeWorkFromHome(recs),
-    ...encodeLeaveEntryReasons(docs.applications),
+    ...encodeLeaveEntryReasons(docs.applications), ...encodeTransferModes(recs),
   ];
   const buf = new Uint8Array(5 + recs.length * 6 + metaBytes.length);
   buf[0] = 8; buf[1] = year >> 8; buf[2] = year & 0xFF; buf[3] = month; buf[4] = recs.length;
@@ -701,6 +735,7 @@ export function decodeMonth(buf: Uint8Array): {
       decodeWorkLocations(reader, records);
       decodeWorkFromHome(reader, records);
       decodeLeaveEntryReasons(reader, docs?.applications);
+      decodeTransferModes(reader, records);
     }
     return { records, transportRecords, year, month, meta, docs, oldFormat: ver < 8 };
   } catch { return null; }
@@ -771,7 +806,7 @@ export function encodeQR(
   const metaBytes = [
     ...encodeMeta(attRecs, meta), ...encodeNotes(attRecs), ...encodeNotes(trpRecs), ...encodeRouteTexts(trpRecs),
     ...encodePaidLeave(meta), ...encodeDocs(meta, docs), ...encodeWorkLocations(attRecs), ...encodeWorkFromHome(attRecs),
-    ...encodeLeaveEntryReasons(docs.applications),
+    ...encodeLeaveEntryReasons(docs.applications), ...encodeTransferModes(attRecs),
   ];
   const dataLen = 7 + attRecs.length * 6 + trpRecs.length * 4;
   const buf = new Uint8Array(dataLen + metaBytes.length);
@@ -827,6 +862,7 @@ export function decodeQR(text: string): {
         decodeWorkLocations(reader, att);
         decodeWorkFromHome(reader, att);
         decodeLeaveEntryReasons(reader, docs?.applications);
+        decodeTransferModes(reader, att);
       }
       return { att, trp, year, month, meta, docs, oldFormat: ver < 9 };
     } catch { return null; }

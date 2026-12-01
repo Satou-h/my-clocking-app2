@@ -232,6 +232,7 @@ const attendance = define<AttendanceRecord>({
   columns: [
     'id', 'work_date', 'type', 'clock_in', 'clock_out', 'break_minutes', 'notes', 'custom_start_time',
     'custom_end_time', 'no_transport', 'work_from_home', 'work_location', 'kisha_switch_time', 'transfer_date',
+    'transfer_date2', 'transfer_half_work',
   ],
   order: ['work_date', 'id'], keyCols: ['id'], conflict: 'id',
   items: loadRecords, setItems: saveRecords,
@@ -250,6 +251,8 @@ const attendance = define<AttendanceRecord>({
     work_location: getWorkLocation(r),
     kisha_switch_time: textOrNull(r.kishaSwitchTime),
     transfer_date: dateOrNull(r.transferDate),
+    transfer_date2: dateOrNull(r.transferDate2),
+    transfer_half_work: !!r.transferHalfWork,
   }),
   from: (row) => ({
     id: str(row.id),
@@ -266,6 +269,8 @@ const attendance = define<AttendanceRecord>({
     workLocation: (optStr(row.work_location) ?? 'site') as WorkLocation,
     kishaSwitchTime: optStr(row.kisha_switch_time),
     transferDate: optStr(row.transfer_date),
+    transferDate2: optStr(row.transfer_date2),
+    transferHalfWork: row.transfer_half_work === true ? true : undefined,
   }),
 });
 

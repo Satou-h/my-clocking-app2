@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AttendanceRecord, WorkSettings, PaidLeaveSettings } from '../types/attendance';
-import { ATTENDANCE_TYPE_LABELS, WORK_LOCATION_LABELS } from '../types/attendance';
+import { ATTENDANCE_TYPE_LABELS, WORK_LOCATION_LABELS, skipsLateEarly, transferModeOf } from '../types/attendance';
+import { fmtDateShort } from '../utils/completeness';
 import {
   calcWorkMinutes, calcOvertimeMinutes, calcLateNightMinutes, calcLateNightOvertimeMinutes,
   isLateArrival, isEarlyDeparture, formatMinutes, getEffectiveBreak,
@@ -55,7 +56,7 @@ export default function AttendanceList({ records, workSettings, paidLeaveSetting
     const lnOtMin = hasTime ? calcLateNightOvertimeMinutes(r.type, r.clockIn!, r.clockOut!, effBreak) : null;
     const refStart = r.customStartTime ?? workSettings.standardStartTime;
     const refEnd = r.customEndTime ?? workSettings.standardEndTime;
-    const isHalf = r.type === 'am_leave' || r.type === 'pm_leave';
+    const isHalf = skipsLateEarly(r);
     const late = hasTime && !isHalf ? isLateArrival(r.clockIn!, refStart) : false;
     const early = hasTime && !isHalf ? isEarlyDeparture(r.clockOut!, refEnd, r.clockIn) : false;
     const location = getWorkLocation(r);
@@ -103,6 +104,15 @@ export default function AttendanceList({ records, workSettings, paidLeaveSetting
 
   const years = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
   const months = Array.from({ length: 12 }, (_, i) => i + 1);
+
+  // 振替休日出勤の振替休日（例: 「振替: 12/5(金)・12/12(金)（各半日）」）
+  function transferNote(r: AttendanceRecord): string {
+    const fmt = (d?: string) => (d ? fmtDateShort(d) : '未設定');
+    const mode = transferModeOf(r);
+    if (mode === 'split') return `振替: ${fmt(r.transferDate)}・${fmt(r.transferDate2)}（各半日）`;
+    if (mode === 'half') return `半日出勤／振替: ${fmt(r.transferDate)}（半日）`;
+    return `振替: ${fmt(r.transferDate)}`;
+  }
 
   const DOW = ['日', '月', '火', '水', '木', '金', '土'];
   function formatDay(dateStr: string) {
@@ -293,7 +303,7 @@ export default function AttendanceList({ records, workSettings, paidLeaveSetting
                       {ATTENDANCE_TYPE_LABELS[r.type]}
                     </span>
                     {r.type === 'transfer_holiday_work' && (
-                      <span className="transfer-date-note">振替: {r.transferDate ? formatDay(r.transferDate) : '未設定'}</span>
+                      <span className="transfer-date-note">{transferNote(r)}</span>
                     )}
                     {location !== 'site' && <span className="badge badge-kisha">{WORK_LOCATION_LABELS[location]}</span>}
                     {r.workFromHome && <span className="badge badge-remote">在宅</span>}
@@ -357,6 +367,7 @@ export default function AttendanceList({ records, workSettings, paidLeaveSetting
               <button type="button" className="day-card-body day-card-button" onClick={() => onEdit(r)} aria-label={`${r.date} を編集`}>
                 <span className="day-card-tags">
                   <span className={`badge badge-${r.type}`}>{ATTENDANCE_TYPE_LABELS[r.type]}</span>
+                  {r.type === 'transfer_holiday_work' && <span className="transfer-date-note">{transferNote(r)}</span>}
                   {v.location !== 'site' && <span className="badge badge-kisha">{WORK_LOCATION_LABELS[v.location]}</span>}
                   {r.workFromHome && <span className="badge badge-remote">在宅</span>}
                   {v.late && <span className="badge badge-late">遅刻</span>}

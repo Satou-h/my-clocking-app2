@@ -153,19 +153,22 @@ export async function buildLeaveApplicationPdf(
   drawHeader(p, '休暇申請書', name, applicationDate, signs);
 
   const entries = [...dateEntries].sort((a, b) => a.date.localeCompare(b.date));
-  const dayOf = (label: string) => (label === LEAVE_LABELS.am_leave || label === LEAVE_LABELS.pm_leave ? 0.5 : 1);
+  const halfLabels = [LEAVE_LABELS.am_leave, LEAVE_LABELS.pm_leave, LEAVE_LABELS.am_transfer_holiday, LEAVE_LABELS.pm_transfer_holiday];
+  const dayOf = (label: string) => (halfLabels.includes(label) ? 0.5 : 1);
 
   // ── 集計 ──────────────────────────────────────────────────────────────────
-  const count = (labels: string[]) => entries.filter(e => labels.includes(e.leaveLabel)).length;
-  const full = count([LEAVE_LABELS.paid_leave]);
-  const half = count([LEAVE_LABELS.am_leave, LEAVE_LABELS.pm_leave]);
-  const transfer = count([LEAVE_LABELS.transfer_holiday]);
+  const pick = (labels: string[]) => entries.filter(e => labels.includes(e.leaveLabel));
+  const full = pick([LEAVE_LABELS.paid_leave]).length;
+  const half = pick([LEAVE_LABELS.am_leave, LEAVE_LABELS.pm_leave]).length;
+  // 振替休日は日数（午前振休・午後振休は0.5日）
+  const transfer = pick([LEAVE_LABELS.transfer_holiday, LEAVE_LABELS.am_transfer_holiday, LEAVE_LABELS.pm_transfer_holiday])
+    .reduce((sum, e) => sum + dayOf(e.leaveLabel), 0);
   const first = entries[0]?.date, last = entries[entries.length - 1]?.date;
   drawSummary(p, [
     { label: '取得期間', value: !first ? '—' : first === last ? md(first) : `${md(first)} 〜 ${md(last)}`, unit: '', w: 128 },
     { label: '一日有給', value: String(full), unit: '日', w: 72, zero: full === 0 },
     { label: '半休', value: String(half), unit: '回', w: 72, zero: half === 0 },
-    { label: '振替休日', value: String(transfer), unit: '日', w: 72, zero: transfer === 0 },
+    { label: '振替休日', value: days(transfer), unit: '日', w: 72, zero: transfer === 0 },
   ], { label: '取得日数', value: days(leaveDays), unit: '日' });
 
   // ── 休暇日程（取得日ごとの理由も載せる） ─────────────────────────────────

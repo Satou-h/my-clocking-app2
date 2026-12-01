@@ -1,15 +1,22 @@
-export type LeaveType = 'paid_leave' | 'am_leave' | 'pm_leave' | 'transfer_holiday';
+// 勤務表の種別と同じ値（勤務表と照合するため）
+export type LeaveType = 'paid_leave' | 'am_leave' | 'pm_leave' | 'transfer_holiday' | 'am_transfer_holiday' | 'pm_transfer_holiday';
 
 export const LEAVE_LABELS: Record<LeaveType, string> = {
   paid_leave: '一日有給',
   am_leave: '午前休',
   pm_leave: '午後休',
   transfer_holiday: '振替休日',
+  am_transfer_holiday: '午前振休',
+  pm_transfer_holiday: '午後振休',
 };
 
-// 取得日数（午前休・午後休は0.5日、それ以外は1日）
+// 半日の休暇（0.5日）
+const HALF_LEAVE_TYPES: ReadonlySet<LeaveType> = new Set<LeaveType>(['am_leave', 'pm_leave', 'am_transfer_holiday', 'pm_transfer_holiday']);
+export const isHalfLeaveType = (t: LeaveType) => HALF_LEAVE_TYPES.has(t);
+
+// 取得日数（午前休・午後休・午前振休・午後振休は0.5日、それ以外は1日）
 export function calcLeaveDays(entries: { leaveType: LeaveType }[]): number {
-  return entries.reduce((sum, e) => sum + (e.leaveType === 'am_leave' || e.leaveType === 'pm_leave' ? 0.5 : 1), 0);
+  return entries.reduce((sum, e) => sum + (isHalfLeaveType(e.leaveType) ? 0.5 : 1), 0);
 }
 
 export interface LeaveDateEntry {

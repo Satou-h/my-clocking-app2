@@ -206,7 +206,7 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
   const otherLeaveDates = new Set(
     leaveApplications.filter((a) => a.id !== editingLeaveId).flatMap((a) => a.dateEntries.map((e) => e.date)),
   );
-  // 対象月の勤務表で、有給・午前休・午後休・振替休日になっている日
+  // 対象月の勤務表で、有給・午前休・午後休・振替休日・午前振休・午後振休になっている日
   const monthLeaveRecords = monthRecords
     .filter((r) => LEAVE_TYPES.has(r.type))
     .sort((a, b) => a.date.localeCompare(b.date));

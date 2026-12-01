@@ -18,8 +18,14 @@ import {
 } from './pdfKit';
 
 const DAILY_LIMIT = 8 * 60;
-const WORK_TYPES = new Set<AttendanceType>(['work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'legal_holiday_work', 'transfer_holiday_work']);
-const LEAVE_TYPES = new Set<AttendanceType>(['paid_leave', 'planned_paid_leave', 'am_leave', 'pm_leave', 'holiday', 'transfer_holiday']);
+const WORK_TYPES = new Set<AttendanceType>([
+  'work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'legal_holiday_work', 'transfer_holiday_work',
+  'am_transfer_holiday', 'pm_transfer_holiday',
+]);
+const LEAVE_TYPES = new Set<AttendanceType>([
+  'paid_leave', 'planned_paid_leave', 'am_leave', 'pm_leave', 'holiday', 'transfer_holiday',
+  'am_transfer_holiday', 'pm_transfer_holiday',
+]);
 
 interface DayRow {
   day: number;
@@ -74,8 +80,9 @@ function calcDay(dateKey: string, day: number, rec: AttendanceRecord | undefined
   row.night = calcLateNightMinutes(clockIn, clockOut);
   row.nightOver = calcLateNightOvertimeMinutes(type, clockIn, clockOut, row.brk);
 
-  // 遅刻早退（午前休・午後休と、土日祝・休日出勤の日は対象外。会社様式と同じく平日の勤務だけ）
-  if (!row.isOff && (type === 'work' || type === 'transfer_holiday_work')) {
+  // 遅刻早退（午前休・午後休・午前振休・午後振休と、土日祝・休日出勤の日は対象外。会社様式と同じく平日の勤務だけ。
+  // 半日の振替休日出勤も対象外）
+  if (!row.isOff && (type === 'work' || (type === 'transfer_holiday_work' && !rec.transferHalfWork))) {
     const refS = rec.customStartTime ?? ws.standardStartTime;
     const refE = rec.customEndTime ?? ws.standardEndTime;
     if (isLateArrival(clockIn, refS)) row.lateEarly += timeToMins(clockIn) - timeToMins(refS);
@@ -117,6 +124,8 @@ const KYU_CODES: Record<AttendanceType, string> = {
   absence: '欠',
   holiday: '休',
   transfer_holiday: '振休',
+  am_transfer_holiday: '前振', // 欄の幅に収まるよう2文字（凡例に「前振＝午前振休」と出る）
+  pm_transfer_holiday: '後振',
   scheduled_holiday_work: '所',
   legal_holiday_work: '法',
   transfer_holiday_work: '振出',

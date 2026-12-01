@@ -316,9 +316,9 @@ export function calcWorkMinutes(clockIn: string, clockOut: string, breakMinutes:
   return end - start - breakMinutes;
 }
 
-// 午前休は12:00-13:00が就業時間内に含まれる場合、休憩として自動計上する
+// 午前休・午前振休は12:00-13:00が就業時間内に含まれる場合、休憩として自動計上する
 export function getEffectiveBreak(type: string, clockIn: string, clockOut: string, breakMinutes: number): number {
-  if (type !== 'am_leave') return breakMinutes;
+  if (type !== 'am_leave' && type !== 'am_transfer_holiday') return breakMinutes;
   const start = timeToMins(clockIn);
   let end = timeToMins(clockOut);
   if (end <= start) end += 1440;

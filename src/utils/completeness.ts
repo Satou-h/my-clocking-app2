@@ -1,5 +1,7 @@
 import type { AttendanceRecord, WorkSettings } from '../types/attendance';
-import { ATTENDANCE_TYPE_LABELS } from '../types/attendance';
+import {
+  ATTENDANCE_TYPE_LABELS, HALF_TRANSFER_HOLIDAY_TYPES, TRANSFER_HOLIDAY_TYPES, transferModeOf,
+} from '../types/attendance';
 import type { TransportRecord } from '../types/transport';
 import type { LeaveType, LeaveApplicationRecord, LateEarlyApplicationRecord } from '../types/application';
 import { LEAVE_LABELS } from '../types/application';
@@ -8,10 +10,15 @@ import { getHolidayName } from './holidays';
 import type { WeekReportData } from './pdf';
 import { hasContent } from './workReport';
 
-const WORK_TYPES = new Set(['work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'legal_holiday_work', 'transfer_holiday_work']);
+const WORK_TYPES = new Set([
+  'work', 'am_leave', 'pm_leave', 'scheduled_holiday_work', 'legal_holiday_work', 'transfer_holiday_work',
+  'am_transfer_holiday', 'pm_transfer_holiday',
+]);
 // 休暇申請書が必要な区分。計画有給は事前に会社側で計画されている休暇のため、
 // 都度の申請書は不要（LEAVE_TYPES に含めない）
-export const LEAVE_TYPES = new Set(['paid_leave', 'am_leave', 'pm_leave', 'transfer_holiday']);
+export const LEAVE_TYPES = new Set([
+  'paid_leave', 'am_leave', 'pm_leave', 'transfer_holiday', 'am_transfer_holiday', 'pm_transfer_holiday',
+]);
 // 終日通勤が発生しない区分（丸一日の休暇・休日・欠勤）
 const NO_COMMUTE_TYPES = new Set(['paid_leave', 'planned_paid_leave', 'holiday', 'absence', 'transfer_holiday']);
 
@@ -24,32 +31,48 @@ export interface DocCompleteness {
   issues: string[];
 }
 
+// 振替休日出勤で指定した振替休日の日付（半日ずつ2回に分けた場合は2日）
+export function transferDatesOf(w: AttendanceRecord): string[] {
+  const mode = transferModeOf(w);
+  return [w.transferDate, mode === 'split' ? w.transferDate2 : undefined].filter((d): d is string => !!d);
+}
+
 // 振替休日出勤と振替休日の対応チェック（対象月に振替休日の日付が含まれるものを確認する）
-// ・振替休日出勤には振替休日の日付が必須
-// ・振替休日出勤で指定した日は「振替休日」として登録されている必要がある
-// ・振替休日には、その日を指定した振替休日出勤が必要
+// ・振替休日出勤には振替休日の日付が必須（半日ずつ2回に分けた場合は2日とも）
+// ・振替休日出勤で指定した日は、1日出勤なら「振替休日」、半日出勤・半日ずつ2回なら「午前振休」か「午後振休」として登録されている必要がある
+// ・振替休日（1日・半日）には、その日を指定した振替休日出勤が必要
 export function checkTransferHolidays(prefix: string, records: AttendanceRecord[]): string[] {
   const issues: string[] = [];
   const recordByDate = new Map(records.map((r) => [r.date, r]));
   const transferWorks = records.filter((r) => r.type === 'transfer_holiday_work');
 
   for (const w of transferWorks) {
-    if (!w.transferDate) {
-      if (w.date.startsWith(prefix)) {
-        issues.push(`${fmtDateShort(w.date)}の振替休日出勤に振替休日の日付が設定されていません`);
-      }
-      continue;
+    const mode = transferModeOf(w);
+    const workLabel = `${fmtDateShort(w.date)}の振替休日出勤${mode === 'half' ? '（半日）' : ''}`;
+    if (w.date.startsWith(prefix)) {
+      if (!w.transferDate) issues.push(`${workLabel}に振替休日の日付が設定されていません`);
+      else if (mode === 'split' && !w.transferDate2) issues.push(`${workLabel}に2回目の振替休日の日付が設定されていません`);
     }
-    if (!w.transferDate.startsWith(prefix)) continue;
-    if (recordByDate.get(w.transferDate)?.type !== 'transfer_holiday') {
-      issues.push(`${fmtDateShort(w.date)}の振替休日出勤に対する振替休日（${fmtDateShort(w.transferDate)}）が取得されていません`);
+    const wantHalf = mode !== 'full';
+    for (const d of transferDatesOf(w)) {
+      if (!d.startsWith(prefix)) continue;
+      const t = recordByDate.get(d)?.type;
+      if (t && (wantHalf ? HALF_TRANSFER_HOLIDAY_TYPES.has(t) : t === 'transfer_holiday')) continue;
+      if (t && TRANSFER_HOLIDAY_TYPES.has(t)) {
+        // 振替休日は取っているが、1日と半日が合っていない
+        issues.push(wantHalf
+          ? `${workLabel}の振替休日（${fmtDateShort(d)}）は半日です。勤務表を「午前振休」か「午後振休」にしてください`
+          : `${workLabel}の振替休日（${fmtDateShort(d)}）は1日です。勤務表を「振替休日」にするか、振替休日出勤の振替休日の取り方を変えてください`);
+      } else {
+        issues.push(`${workLabel}に対する振替休日（${fmtDateShort(d)}${wantHalf ? '・半日' : ''}）が取得されていません`);
+      }
     }
   }
 
-  const linkedDates = new Set(transferWorks.map((w) => w.transferDate));
+  const linkedDates = new Set(transferWorks.flatMap(transferDatesOf));
   for (const r of records) {
-    if (r.type === 'transfer_holiday' && r.date.startsWith(prefix) && !linkedDates.has(r.date)) {
-      issues.push(`${fmtDateShort(r.date)}の振替休日に対応する振替休日出勤が登録されていません`);
+    if (TRANSFER_HOLIDAY_TYPES.has(r.type) && r.date.startsWith(prefix) && !linkedDates.has(r.date)) {
+      issues.push(`${fmtDateShort(r.date)}の${ATTENDANCE_TYPE_LABELS[r.type]}に対応する振替休日出勤が登録されていません`);
     }
   }
   return issues;
