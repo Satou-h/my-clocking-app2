@@ -106,7 +106,7 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
     setNotes(withFixedNotes(notes, loc, workFromHome || undefined));
   }
 
-  // 在宅にしたら備考の先頭に「在宅」を入れ、外したら消す（手入力した部分は残す）
+  // 在宅にしたら備考の先頭に「＊」を入れ、外したら消す（手入力した部分は残す）
   function handleWorkFromHomeChange(remote: boolean) {
     setWorkFromHome(remote);
     setNotes(withFixedNotes(notes, workLocation, remote));
@@ -437,7 +437,7 @@ export default function AttendanceForm({ existingRecord, records, workSettings, 
               checked={workFromHome}
               onChange={(e) => handleWorkFromHomeChange(e.target.checked)}
             />
-            在宅勤務
+            在宅勤務（備考の先頭に「＊」が入ります）
           </label>
         </div>
       )}

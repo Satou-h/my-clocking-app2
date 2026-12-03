@@ -5,11 +5,16 @@ import { fmtDateShort } from '../utils/completeness';
 import {
   calcWorkMinutes, calcOvertimeMinutes, calcLateNightMinutes, calcLateNightOvertimeMinutes,
   isLateArrival, isEarlyDeparture, formatMinutes, getEffectiveBreak,
-  calcPaidLeaveMonthStatus, findPaidLeaveSetting, getWorkLocation,
+  calcPaidLeaveMonthStatus, findPaidLeaveSetting, getWorkLocation, withFixedNotes,
 } from '../utils/storage';
 import { calcMonthlySummary, isWorkType } from '../utils/summary';
 import { getHolidayName } from '../utils/holidays';
 import SubmittedNotice from './SubmittedNotice';
+
+// 備考。以前の版で在宅の日に入った「在宅」は、勤務表PDFと同じく「＊」にして見せる
+function noteText(r: AttendanceRecord): string {
+  return r.workFromHome ? withFixedNotes(r.notes ?? '', getWorkLocation(r), true) : (r.notes ?? '');
+}
 
 interface Props {
   records: AttendanceRecord[];
@@ -331,7 +336,7 @@ export default function AttendanceList({ records, workSettings, paidLeaveSetting
                       {early && <span className="badge badge-early">早退</span>}
                     </div>
                   </td>
-                  <td>{r.notes ?? ''}</td>
+                  <td>{noteText(r)}</td>
                   <td className="actions">
                     <button className="btn-icon btn-edit" onClick={() => onEdit(r)}>編集</button>
                     <button className="btn-icon btn-delete" onClick={() => confirmDelete(r.id, r.date)}>削除</button>
@@ -376,7 +381,7 @@ export default function AttendanceList({ records, workSettings, paidLeaveSetting
                 </span>
                 <span className="day-card-time">
                   {r.clockIn && r.clockOut ? `${r.clockIn} 〜 ${r.clockOut}` : ''}
-                  {r.notes && <span className="day-card-note"> {r.notes}</span>}
+                  {noteText(r) && <span className="day-card-note"> {noteText(r)}</span>}
                 </span>
               </button>
               <div className="day-card-side">

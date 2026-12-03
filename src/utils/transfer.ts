@@ -319,7 +319,7 @@ function decodeWorkLocations(r: ByteReader, recs: AttendanceRecord[]) {
 // ── 在宅ブロック ─────────────────────────────────────────────────────────────
 // [remote_count:1] + remote_count × [record_index:1]（在宅の日のレコード番号）
 // 形式番号を上げずに末尾へ付け足している。以前の版は末尾の余りを読まないので、新しい版のコードもそのまま取り込める
-// （在宅のフラグだけが落ちる。備考の「在宅」は備考ブロックで届く）。このブロックが無いコードは在宅なしとして読む
+// （在宅のフラグだけが落ちる。備考の「＊」（以前の版は「在宅」）は備考ブロックで届く）。このブロックが無いコードは在宅なしとして読む
 function encodeWorkFromHome(recs: AttendanceRecord[]): number[] {
   const idx = recs.flatMap((r, i) => (r.workFromHome && i < 256 ? [i] : []));
   return [idx.length, ...idx];

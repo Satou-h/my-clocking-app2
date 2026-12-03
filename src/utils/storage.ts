@@ -335,18 +335,24 @@ export function getWorkLocation(r: Pick<AttendanceRecord, 'workLocation' | 'isKi
 // 勤務区分と在宅の定型文。備考の先頭に（勤務区分 → 在宅の順で）入れ、勤務表PDFにもこの備考をそのまま出す
 const KISHA_NOTES: Record<WorkLocation, string> = { site: '', kisha: '帰社日', am_kisha: '午前帰社', pm_kisha: '午後帰社' };
 const KISHA_NOTE_RE = /^(帰社日|終日帰社|午前帰社|午後帰社)\s*/;
-const REMOTE_NOTE = '在宅';
-// 「在宅勤務のため」のような手入力の文は定型文とみなさない（「在宅」の後ろが空白か終わりのときだけ）
-const REMOTE_NOTE_RE = /^在宅(?:\s+|$)/;
+const REMOTE_NOTE = '＊';
+// 定型文とみなすのは先頭の「＊」の後ろが空白か終わりのときだけ
+const REMOTE_NOTE_RE = /^＊(?:\s+|$)/;
+// 以前の版の在宅の定型文（「在宅」）。「在宅勤務のため」のような手入力の文は定型文とみなさない
+const OLD_REMOTE_NOTE_RE = /^在宅(?:\s+|$)/;
 
 // 備考の先頭の定型文を勤務区分と在宅に合わせて差し替える（手入力した部分は残し、同じ文言は二重に入れない）。
-// remote を省略すると、在宅の定型文は今のまま（あれば残し、なければ足さない）
+// remote を省略すると、在宅の定型文は今のまま（あれば残し、なければ足さない）。
+// 以前の版で入った「在宅」は、remote を指定したときだけ定型文として扱う（true なら「＊」に置き換え、false なら消す）。
+// 省略したときは手入力の文と同じに扱い、そのまま残す
 export function withFixedNotes(notes: string, loc: WorkLocation, remote?: boolean): string {
   let rest = notes.replace(KISHA_NOTE_RE, '');
   const hadRemote = REMOTE_NOTE_RE.test(rest);
   rest = rest.replace(REMOTE_NOTE_RE, '');
-  const labels = [KISHA_NOTES[loc], (remote ?? hadRemote) ? REMOTE_NOTE : '']
-    .filter((label) => label && !rest.includes(label));
+  if (remote !== undefined) rest = rest.replace(OLD_REMOTE_NOTE_RE, '');
+  // 「＊」は文中にあっても在宅の印ではないので、二重に入れない確かめは勤務区分の文言だけにする
+  const kisha = KISHA_NOTES[loc] && !rest.includes(KISHA_NOTES[loc]) ? KISHA_NOTES[loc] : '';
+  const labels = [kisha, (remote ?? hadRemote) ? REMOTE_NOTE : ''];
   return [...labels, rest].filter(Boolean).join('　');
 }
 
