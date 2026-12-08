@@ -7,20 +7,27 @@ import { buildMonthDocs, useWorkTimeCheck } from '../utils/monthDocs';
 import { makeMonthPdfs } from '../utils/monthPdfs';
 import { deliverPdfs } from '../utils/pdfOutput';
 import { DocChecklist, WorkTimeVerify } from './DocChecklist';
+import MembersBulkDownload from './MembersBulkDownload';
 
 interface Props {
   records: AttendanceRecord[];
   transportRecords: TransportRecord[];
   workSettings: WorkSettings;
   paidLeaveSettings: PaidLeaveSettings[];
+  // 管理者が自分のデータを開いているときは、複数人の書類をまとめてダウンロードできる
+  canDownloadMembers?: boolean;
 }
 
-export default function BulkDownloadTab({ records, transportRecords, workSettings, paidLeaveSettings }: Props) {
+export default function BulkDownloadTab({
+  records, transportRecords, workSettings, paidLeaveSettings, canDownloadMembers = false,
+}: Props) {
   const now = new Date();
   const [filterYear, setFilterYear] = useState(now.getFullYear());
   const [filterMonth, setFilterMonth] = useState(now.getMonth() + 1);
   const [downloading, setDownloading] = useState(false);
   const [selected, setSelected] = useState<Set<DocKey>>(() => new Set(DOC_KEYS));
+  const [mode, setMode] = useState<'self' | 'members'>('self');
+  const membersMode = canDownloadMembers && mode === 'members';
 
   const currentYear = now.getFullYear();
   const years = Array.from({ length: 5 }, (_, i) => currentYear - 2 + i);
@@ -81,10 +88,28 @@ export default function BulkDownloadTab({ records, transportRecords, workSetting
   return (
     <div className="bulk-tab">
       <h2>ダウンロード</h2>
-      <p className="hint">
+      {canDownloadMembers && (
+        <div className="bulk-mode-switch" role="tablist">
+          <button
+            type="button" role="tab" aria-selected={!membersMode}
+            className={`btn btn-sm ${membersMode ? 'btn-secondary' : 'btn-primary'}`}
+            onClick={() => setMode('self')}
+          >
+            自分の書類
+          </button>
+          <button
+            type="button" role="tab" aria-selected={membersMode}
+            className={`btn btn-sm ${membersMode ? 'btn-primary' : 'btn-secondary'}`}
+            onClick={() => setMode('members')}
+          >
+            メンバーの書類（まとめて）
+          </button>
+        </div>
+      )}
+      {!membersMode && <p className="hint">
         出力する書類にチェックを入れてください。選んだ書類の入力がすべて完了すると、まとめてダウンロードできます。
         確認された書類は確認の欄（交通費精算書は検印の欄）に確認した人の印鑑が、承認された書類は承認欄に承認した人の印鑑が押されます。
-      </p>
+      </p>}
 
       <div className="list-filter">
         <select value={filterYear} onChange={(e) => setFilterYear(Number(e.target.value))}>
@@ -95,6 +120,7 @@ export default function BulkDownloadTab({ records, transportRecords, workSetting
         </select>
       </div>
 
+      {membersMode ? <MembersBulkDownload year={filterYear} month={filterMonth} /> : (<>
       <div className="bulk-select-bar">
         <span className="bulk-select-count">{selectedItems.length}件を選択中</span>
         <button type="button" className="btn btn-secondary btn-sm" onClick={toggleAll}>
@@ -119,6 +145,7 @@ export default function BulkDownloadTab({ records, transportRecords, workSetting
           <span className="bulk-download-hint">{blockReason}</span>
         )}
       </div>
+      </>)}
     </div>
   );
 }

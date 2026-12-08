@@ -72,6 +72,14 @@ export function setSubmissions(items: Submission[]): void {
   update({ items, loaded: true, error: null });
 }
 
+// 画面に知らせずに中身だけを入れ替え、入れ替える前の中身を返す
+// （管理者が複数人の書類をまとめてPDFにする間だけ使う。画面が別の人の提出状況を描かないように）
+export function swapSubmissionStateSilently(next: SubmissionState): SubmissionState {
+  const prev = state;
+  state = next;
+  return prev;
+}
+
 // 読み込めなかったときは、前に読み込んだ内容を残したまま説明だけを変える
 export function setSubmissionsError(error: string): void {
   update({ ...state, error });

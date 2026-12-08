@@ -19,7 +19,7 @@ import { memoryStore } from './memoryStore';
 import { setWriteTracker, withoutTracking, type CollectionId } from './syncHooks';
 import {
   SUBMISSION_LABELS, clearSubmissions, findSubmission, getSubmissionState, isDocLocked, parseSubmission, periodLabel,
-  setSubmissions, setSubmissionsError, type Submission,
+  setSubmissions, setSubmissionsError, swapSubmissionStateSilently, type Submission,
 } from './submissions';
 import type { DocKey } from '../types/document';
 import {
@@ -1329,6 +1329,77 @@ export function closeMemberData(discard = false): Promise<string | null> {
       if (pendingCount() > 0) return `クラウドに保存できていない修正が${pendingCount()}件あります`;
     }
     return switchData(me, null);
+  });
+}
+
+// ── 管理者が複数人の書類をまとめてPDFにする ─────────────────────────────────
+// 1人ずつデータベースから読み込んでメモリ上のデータと一時的に入れ替え、read を呼ぶ。終わったら（失敗しても）元に戻す。
+// ・入れ替えている間は画面に知らせない（画面を描き直さないため、開いている画面には自分のデータが出たまま）。
+//   呼び出す側は、その間に画面から保存されないよう操作をふさぐこと（read の中ではメモリ上のデータを読むだけにする）
+// ・送信・取り込みとは同時に走らせない（exclusive）。送れていない変更があるときは始めない
+// ・読み込めなかった人は read を呼ばずに理由を返す。read が投げた例外も、その人の失敗として返す
+
+export interface MemberReadResult<T> {
+  userId: string;
+  value?: T;
+  error?: string;
+}
+
+export function readMembersData<T>(
+  userIds: string[],
+  read: (userId: string) => Promise<T>,
+  onProgress?: (done: number, total: number) => void,
+): Promise<MemberReadResult<T>[] | string> {
+  clearTimeout(pushTimer);
+  return exclusive(async () => {
+    const me = uid;
+    if (!me || !state.loaded) return 'ログインしてください';
+    if (viewAs) return 'メンバーのデータを開いている間は使えません。自分のデータに戻ってからお試しください';
+    await runSync(false);
+    if (pendingCount() > 0) {
+      return 'クラウドに保存できていない変更があるため、始められません。通信状態を確認してから、もう一度お試しください';
+    }
+
+    // 元に戻すために、いまのメモリ上のデータ・送信待ち・提出状況を控える
+    const savedItems = memoryStore.keys().map((k) => [k, memoryStore.getItem(k)] as const);
+    const savedQueue = loadQueue();
+    const savedSubs = getSubmissionState();
+    const restore = () => {
+      // 途中でログアウト・別のユーザーでログインしたときは戻さない（別の人のデータを残さない）
+      if (uid !== me || dataOwner !== me) return;
+      memoryStore.clear();
+      for (const [k, v] of savedItems) if (v !== null) memoryStore.setItem(k, v);
+      saveQueue(savedQueue);
+      swapSubmissionStateSilently(savedSubs);
+    };
+
+    const results: MemberReadResult<T>[] = [];
+    try {
+      for (const [i, userId] of userIds.entries()) {
+        onProgress?.(i, userIds.length);
+        try {
+          const [server, subs] = await Promise.all([fetchServer(userId), loadSubmissions(userId)]);
+          if (uid !== me) return 'ログインし直してください';
+          if (subs.error !== null) {
+            results.push({ userId, error: '提出状況を読み込めませんでした: ' + subs.error });
+            continue;
+          }
+          memoryStore.clear();
+          saveQueue({});
+          withoutTracking(() => { applyServer(server); });
+          swapSubmissionStateSilently({ items: subs.items, loaded: true, error: null });
+          results.push({ userId, value: await read(userId) });
+        } catch (e) {
+          results.push({ userId, error: errorText(e) });
+        } finally {
+          restore();
+        }
+      }
+      onProgress?.(userIds.length, userIds.length);
+      return results;
+    } finally {
+      restore();
+    }
   });
 }
 

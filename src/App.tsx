@@ -55,7 +55,7 @@ const NAV_GROUPS: { id: NavGroupId; label: string; items: { key: Tab; label: str
       { key: 'report', label: '作業報告', icon: 'report', desc: '週ごとの作業内容と月のまとめ' },
       { key: 'documents', label: '申請書類', icon: 'form', desc: '休暇申請書・遅刻早退申請書' },
       { key: 'skill', label: 'スキル表', icon: 'user', desc: 'スキル・資格・職務経歴' },
-      { key: 'bulk', label: 'ダウンロード', icon: 'download', desc: '提出書類を選んでPDF出力' },
+      { key: 'bulk', label: 'ダウンロード', icon: 'download', desc: '提出書類を選んでPDF出力（管理者は複数人分をまとめて）' },
       { key: 'submit', label: '提出', icon: 'send', desc: '書類を選んで提出・提出状況の確認' },
       { key: 'review', label: 'メンバーの提出', icon: 'inbox', desc: 'メンバーの提出状況の確認・書類の修正（リーダー・管理者のみ）' },
       { key: 'editLog', label: '修正の記録', icon: 'history', desc: 'リーダー・管理者が書類を修正した記録' },
@@ -499,6 +499,7 @@ export default function App() {
             transportRecords={transportRecords}
             workSettings={workSettings}
             paidLeaveSettings={paidLeave}
+            canDownloadMembers={isAdmin && !viewing}
           />
         )}
         {tab === 'submit' && (
