@@ -63,9 +63,11 @@ export default function MembersBulkDownload({ year, month }: Props) {
     listMembers()
       .then((list) => {
         if (!alive) return;
-        const sorted = [...list].sort((a, b) => (a.employeeId || '￿').localeCompare(b.employeeId || '￿', 'ja'));
+        // 提出不要の人は後ろに並べ、初めは選ばない
+        const sorted = [...list].sort((a, b) => Number(a.submissionExempt) - Number(b.submissionExempt)
+          || (a.employeeId || '￿').localeCompare(b.employeeId || '￿', 'ja'));
         setMembers(sorted);
-        setSelectedMembers(new Set(sorted.map((m) => m.userId)));
+        setSelectedMembers(new Set(sorted.filter((m) => !m.submissionExempt).map((m) => m.userId)));
       })
       .catch((e: Error) => { if (alive) setLoadError(e.message); });
     return () => { alive = false; };
@@ -186,6 +188,7 @@ export default function MembersBulkDownload({ year, month }: Props) {
             />
             <span className="members-bulk-id">{m.employeeId || '－'}</span>
             <span>{memberName(m)}</span>
+            {m.submissionExempt && <span className="member-exempt-tag">提出不要</span>}
           </label>
         ))}
       </div>

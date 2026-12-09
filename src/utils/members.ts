@@ -27,6 +27,8 @@ export interface Member {
   fullName: string;
   birthDate: string; // YYYY-MM-DD（未設定は空）
   hireDate: string;  // YYYY-MM-DD（未設定は空）
+  // 提出不要（管理だけで書類を出さない人）。「メンバーの提出」の一覧などから外す
+  submissionExempt: boolean;
   lastSignInAt: string | null;
 }
 
@@ -59,6 +61,7 @@ export async function listMembers(): Promise<Member[]> {
     fullName: String(r.full_name ?? ''),
     birthDate: typeof r.birth_date === 'string' ? r.birth_date : '',
     hireDate: typeof r.hire_date === 'string' ? r.hire_date : '',
+    submissionExempt: r.submission_exempt === true,
     lastSignInAt: typeof r.last_sign_in_at === 'string' ? r.last_sign_in_at : null,
   }));
 }
@@ -67,6 +70,18 @@ export async function listMembers(): Promise<Member[]> {
 export async function setRole(userId: string, role: MemberRole): Promise<void> {
   const { error } = await supabase.rpc('admin_set_member', { p_user: userId, p_role: role, p_manager: null });
   if (error) throw new Error(dbErrorText(error));
+}
+
+// 提出不要かどうかを変える（データベースの関数 admin_set_submission_exempt。管理者だけ）
+export async function setSubmissionExempt(userId: string, exempt: boolean): Promise<void> {
+  const { error } = await supabase.rpc('admin_set_submission_exempt', { p_user: userId, p_exempt: exempt });
+  if (error) {
+    // 関数がまだないデータベース（SQL を当てる前）
+    if (error.code === 'PGRST202' || error.code === '42883') {
+      throw new Error('データベースが「提出不要」の設定に対応していません。管理者にデータベースの更新を依頼してください');
+    }
+    throw new Error(dbErrorText(error));
+  }
 }
 
 // 苗字と名前の区切り（全角スペース。Edge Function と同じ）

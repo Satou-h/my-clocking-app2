@@ -115,6 +115,8 @@ export default function ReviewTab({ onOpened, onOpenSeal }: Props) {
   const [filter, setFilter] = useState<Filter | null>(null);
   // スマホで「全員」を出しているとき、対応なしの人をたたまずに出すか
   const [showIdle, setShowIdle] = useState(false);
+  // 提出不要の人（「ユーザー管理」で設定）も出すか。出さないときも、対応待ちの書類がある人は出す
+  const [showExempt, setShowExempt] = useState(false);
   const { members, error, loading } = useReviewMembers();
   const [opening, setOpening] = useState<string | null>(null);
 
@@ -147,7 +149,10 @@ export default function ReviewTab({ onOpened, onOpenSeal }: Props) {
   }
 
   const list = members ?? [];
-  const rows = list.map((m) => ({ m, s: summarizeMember(m, year, month) }));
+  const allRows = list.map((m) => ({ m, s: summarizeMember(m, year, month) }));
+  const hiddenExempt = allRows.filter((r) => r.m.submissionExempt && !r.s.pending);
+  const exemptCount = allRows.filter((r) => r.m.submissionExempt).length;
+  const rows = showExempt ? allRows : allRows.filter((r) => !hiddenExempt.includes(r));
   const counts: Record<Filter, number> = {
     pending: rows.filter((r) => r.s.pending).length,
     waiting: rows.filter((r) => r.s.waiting).length,
@@ -185,7 +190,7 @@ export default function ReviewTab({ onOpened, onOpenSeal }: Props) {
     <div className="bulk-tab review-tab">
       <h2>メンバーの提出</h2>
       <p className="hint">
-        自分以外の全員の提出状況です。色の付いた書類（確認待ち・承認待ち）が、あなたの対応が必要な書類です。
+        自分以外の全員の提出状況です（「ユーザー管理」で提出不要にした人は、対応待ちの書類がなければ出しません）。色の付いた書類（確認待ち・承認待ち）が、あなたの対応が必要な書類です。
         ボタンを押すとその人のデータを開き、提出画面で書類をPDFで見て確認・承認できます。確認前の書類は、まだ提出されていなくてもいつもの画面で修正できます（修正した内容は「修正の記録」に残り、本人も見られます）。
         確認した書類のPDFには確認の欄（交通費精算書は検印の欄）に、承認した書類のPDFには承認欄に、あなたの印鑑が押されます。
       </p>
@@ -256,6 +261,13 @@ export default function ReviewTab({ onOpened, onOpenSeal }: Props) {
             <span className="review-legend-item"><span className="review-text review-text-none">—</span>提出なし（未提出、またはこの月は不要）</span>
           </p>
 
+          {exemptCount > 0 && (
+            <label className="review-show-exempt">
+              <input type="checkbox" checked={showExempt} onChange={(e) => setShowExempt(e.target.checked)} />
+              提出不要の人も表示する（{exemptCount}人）
+            </label>
+          )}
+
           {visible.length === 0 && <p className="hint review-empty">{EMPTY_MESSAGES[activeFilter]}</p>}
 
           {/* PC: 1行に1人、1列に1書類 */}
@@ -281,6 +293,7 @@ export default function ReviewTab({ onOpened, onOpenSeal }: Props) {
                         <th scope="row" className="review-col-name">
                           <span className="review-name">{memberName(m)}</span>
                           {m.employeeId && <span className="review-id">{m.employeeId}</span>}
+                          {m.submissionExempt && <span className="review-exempt">提出不要</span>}
                         </th>
                         {docs.map((doc) => <td key={doc}><StatusMark status={s.cells[doc]} /></td>)}
                         <td className="review-col-action">{actionButton(m, s)}</td>
@@ -317,6 +330,7 @@ export default function ReviewTab({ onOpened, onOpenSeal }: Props) {
                         <div className="review-card-head">
                           <span className="review-name">{memberName(m)}</span>
                           {m.employeeId && <span className="review-id">{m.employeeId}</span>}
+                          {m.submissionExempt && <span className="review-exempt">提出不要</span>}
                         </div>
                         <SummaryLines s={s} />
                         {actionButton(m, s)}

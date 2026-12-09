@@ -15,6 +15,8 @@ export interface ReviewMember {
   employeeId: string;
   lastName: string;
   fullName: string;
+  // 提出不要（管理だけで書類を出さない人）。「ユーザー管理」で管理者が決める
+  submissionExempt: boolean;
   submissions: Submission[];
 }
 
@@ -33,9 +35,15 @@ export async function listReviewMembers(): Promise<ReviewMember[]> {
   if (!me) throw new Error('ログインしてください');
 
   // リーダー・管理者は全員の行が読める（一般は自分の行だけ）
-  const { data: rows, error } = await supabase.from('org_members').select('user_id');
+  const firstMembers = await supabase.from('org_members').select('user_id,submission_exempt');
+  // 提出不要の列がないデータベースでは、全員を提出が必要な人として読む
+  const { data: rows, error } = firstMembers.error?.code === '42703'
+    ? await supabase.from('org_members').select('user_id')
+    : firstMembers;
   if (error) throw new Error(dbErrorText(error));
-  const ids = ((rows ?? []) as { user_id: string }[])
+  const memberRows = (rows ?? []) as { user_id: string; submission_exempt?: boolean }[];
+  const exemptIds = new Set(memberRows.filter((m) => m.submission_exempt === true).map((m) => m.user_id));
+  const ids = memberRows
     .map((m) => m.user_id)
     .filter((id) => id !== me);
   if (ids.length === 0) return [];
@@ -61,6 +69,7 @@ export async function listReviewMembers(): Promise<ReviewMember[]> {
         employeeId: p?.employee_id ?? '',
         lastName: p?.last_name ?? '',
         fullName: p?.full_name ?? '',
+        submissionExempt: exemptIds.has(id),
         submissions: subRows
           .filter((r) => r.user_id === id)
           .map(parseSubmission)

@@ -138,7 +138,14 @@ export default function EditLogTab({ isReviewer }: Props) {
           <select value={person} onChange={(e) => { const v = e.target.value; changeFilter(() => setPerson(v)); }} aria-label="誰のデータか">
             <option value="">全員</option>
             {me && <option value={me}>自分</option>}
-            {(review.members ?? []).map((m) => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}
+            {(review.members ?? []).filter((m) => !m.submissionExempt)
+              .map((m) => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}
+            {review.members?.some((m) => m.submissionExempt) && (
+              <optgroup label="提出不要の人">
+                {review.members.filter((m) => m.submissionExempt)
+                  .map((m) => <option key={m.userId} value={m.userId}>{memberName(m)}</option>)}
+              </optgroup>
+            )}
           </select>
         )}
         <select value={month} onChange={(e) => { const v = e.target.value; changeFilter(() => setMonth(v)); }} aria-label="書類の月">

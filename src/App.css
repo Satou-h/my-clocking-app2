@@ -3171,11 +3171,42 @@ hr {
 /* 役割・保存を左に、「社員情報を変更」「パスワードを変更」を右端に置く */
 .member-controls {
   display: grid;
-  grid-template-columns: minmax(0, 140px) auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 140px) auto auto minmax(0, 1fr) auto;
   align-items: end;
   gap: 10px;
 }
-.member-toggles { grid-column: 4; display: flex; gap: 8px; }
+.member-toggles { grid-column: 5; display: flex; gap: 8px; }
+/* 提出不要のチェック（役割と一緒に「保存」で保存する） */
+.member-exempt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.member-exempt-tag,
+.review-exempt {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.review-table .review-col-name .review-exempt { display: inline-block; margin-top: 2px; }
+.review-show-exempt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
 .member-toggles .btn { min-height: 36px; }
 .member-employee-id-unset { color: var(--warning-text); font-size: 12px; font-weight: 500; }
 .member-subform {
@@ -3221,6 +3252,7 @@ hr {
     font-size: 16px;
   }
   .member-save { min-height: 44px; }
+  .member-exempt { min-height: 44px; }
   .member-toggles { grid-column: auto; }
   .member-toggles .btn { flex: 1; min-height: 44px; }
   .member-subform .btn { min-height: 44px; }

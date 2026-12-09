@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   ROLES, ROLE_LABELS, checkProfileDates, createAccount, firstNameOf, generatePassword, joinFullName, listMembers,
-  setMemberPassword, setRole as saveRole, updateMemberProfile, type Member, type MemberProfile, type MemberRole,
+  setMemberPassword, setRole as saveRole, setSubmissionExempt, updateMemberProfile, type Member, type MemberProfile, type MemberRole,
 } from '../utils/members';
 import { applyOwnProfile, useCloudState } from '../utils/cloudSync';
 
@@ -235,7 +235,7 @@ function ProfileForm({ member, onDone, onCancel }: {
 
 /** 一覧の1人分（社員情報・役割を変えて保存する。自分以外はパスワードも変えられる） */
 function MemberCard({ member, isYou, onSaved, onProfileSaved }: {
-  member: Member; isYou: boolean; onSaved: (role: MemberRole) => Promise<void>;
+  member: Member; isYou: boolean; onSaved: (role: MemberRole, roleChanged: boolean) => Promise<void>;
   onProfileSaved: (profile: MemberProfile) => Promise<void>;
 }) {
   const [role, setRole] = useState<MemberRole>(member.role);
@@ -249,7 +249,15 @@ function MemberCard({ member, isYou, onSaved, onProfileSaved }: {
     setLoadedRole(member.role);
     setRole(member.role);
   }
-  const changed = role !== member.role;
+  const [exempt, setExempt] = useState(member.submissionExempt);
+  const [loadedExempt, setLoadedExempt] = useState(member.submissionExempt);
+  if (loadedExempt !== member.submissionExempt) {
+    setLoadedExempt(member.submissionExempt);
+    setExempt(member.submissionExempt);
+  }
+  const roleChanged = role !== member.role;
+  const exemptChanged = exempt !== member.submissionExempt;
+  const changed = roleChanged || exemptChanged;
 
   async function handleSave() {
     if (isYou && member.role === 'admin' && role !== 'admin' && !window.confirm(
@@ -258,9 +266,10 @@ function MemberCard({ member, isYou, onSaved, onProfileSaved }: {
     setBusy(true);
     setMessage(null);
     try {
-      await saveRole(member.userId, role);
+      if (exemptChanged) await setSubmissionExempt(member.userId, exempt);
+      if (roleChanged) await saveRole(member.userId, role);
       setMessage({ error: false, text: '保存しました' });
-      await onSaved(role);
+      await onSaved(role, roleChanged);
     } catch (e) {
       setMessage({ error: true, text: errorText(e) });
     } finally {
@@ -281,6 +290,7 @@ function MemberCard({ member, isYou, onSaved, onProfileSaved }: {
               {!member.birthDate && !member.hireDate ? '生年月日・入社日' : !member.birthDate ? '生年月日' : '入社日'} 未設定
             </span>
           )}
+          {member.submissionExempt && <span className="member-exempt-tag">提出不要</span>}
           {isYou && <span className="member-you">あなた</span>}
         </strong>
         <span className="member-meta">{member.email}</span>
@@ -292,6 +302,10 @@ function MemberCard({ member, isYou, onSaved, onProfileSaved }: {
           <select value={role} onChange={(e) => setRole(e.target.value as MemberRole)} disabled={busy}>
             {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
           </select>
+        </label>
+        <label className="member-exempt" title="管理だけで書類を出さない人は、「メンバーの提出」の一覧などから外します">
+          <input type="checkbox" checked={exempt} disabled={busy} onChange={(e) => setExempt(e.target.checked)} />
+          提出不要
         </label>
         <button type="button" className="btn btn-primary btn-sm member-save" disabled={!changed || busy} onClick={handleSave}>
           {busy ? '保存中…' : '保存'}
@@ -361,6 +375,7 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState(() => generatePassword());
   const [role, setRole] = useState<MemberRole>('member');
+  const [exempt, setExempt] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createMessage, setCreateMessage] = useState<Message>(null);
 
@@ -411,6 +426,14 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
           error = true;
         }
       }
+      if (exempt) {
+        try {
+          await setSubmissionExempt(userId, true);
+        } catch (err) {
+          text += `\nただし、提出不要にできませんでした（${errorText(err)}）。下の一覧で設定し直してください。`;
+          error = true;
+        }
+      }
       setCreateMessage({ error, text });
       setEmployeeId('');
       setLastName('');
@@ -420,6 +443,7 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
       setEmail('');
       setPassword(generatePassword());
       setRole('member');
+      setExempt(false);
       await refresh();
     } catch (err) {
       setCreateMessage({ error: true, text: errorText(err) });
@@ -439,6 +463,10 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
         <li><strong>リーダー</strong>：全員の書類を確認・修正できます（修正は提出前でもできます）</li>
         <li><strong>管理者</strong>：全員の書類を確認・修正でき（修正は提出前でもできます）、この画面でアカウントの作成・役割の設定・パスワードの変更ができます</li>
       </ul>
+      <p className="hint">
+        管理だけで書類を出さない人は「提出不要」にすると、「メンバーの提出」の一覧（対応待ちの書類がないとき）と、まとめてダウンロードの初めの選択から外れます。
+        役割とは別の設定で、ログインや見られる範囲は変わりません。
+      </p>
 
       <h3>アカウントを作る</h3>
       <p className="hint">
@@ -530,6 +558,12 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
             {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
           </select>
         </div>
+        <div className="form-row">
+          <label className="member-exempt">
+            <input type="checkbox" checked={exempt} onChange={(e) => setExempt(e.target.checked)} />
+            提出不要（管理だけで書類を出さない）
+          </label>
+        </div>
         <MessageLine message={createMessage} />
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={creating}>
@@ -562,9 +596,9 @@ export default function MembersTab({ onMyRoleChange }: { onMyRoleChange: (role: 
                 key={m.userId}
                 member={m}
                 isYou={isYou}
-                onSaved={async (role) => {
+                onSaved={async (role, roleChanged) => {
                   // 自分を管理者から外したときは、この画面を閉じる
-                  if (isYou && role !== 'admin') onMyRoleChange(role);
+                  if (isYou && roleChanged && role !== 'admin') onMyRoleChange(role);
                   else await refresh();
                 }}
                 onProfileSaved={async (profile) => {
