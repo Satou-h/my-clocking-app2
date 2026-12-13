@@ -1,8 +1,8 @@
 import type { AttendanceRecord, WorkSettings } from '../types/attendance';
 import type { TransportRecord } from '../types/transport';
 import type { DocKey } from '../types/document';
-import { loadLeaveApplications, loadLateEarlyApplications } from './storage';
-import { checkMonthCompleteness, type DocCompleteness } from './completeness';
+import { loadLeaveApplications, loadLateEarlyApplications, loadExpenseApplications } from './storage';
+import { checkMonthCompleteness, checkExpenseApplications, type DocCompleteness } from './completeness';
 import { loadAllWeeks, hasContent } from './workReport';
 import { SUBMISSION_LABELS, findSubmission, isLockedStatus, type Submission } from './submissions';
 
@@ -64,6 +64,7 @@ export function getSubmitStatus(
     datedItem('transport', '交通費', c.transport),
     applicationItem('leave', '休暇申請書', c.leaveApplication),
     applicationItem('lateEarly', '遅刻早退申請書', c.lateEarlyApplication),
+    applicationItem('expense', '経費精算書', checkExpenseApplications(loadExpenseApplications(), year, month)),
     reportItem(),
   ].filter((item): item is SubmitItem => item !== null);
 }

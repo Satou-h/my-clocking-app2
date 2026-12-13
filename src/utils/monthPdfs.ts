@@ -4,9 +4,9 @@
  * ・いま開いているデータ（自分、またはリーダー・管理者が開いたメンバー）の書類を作る
  * ・勤務表は、提出用の勤務表と、時間の内訳を細かく載せた勤務表(計算用)の2件を作る
  * ・氏名・社員番号・苗字は、管理者が「ユーザー管理」で設定した内容を使う（申請書も申請ごとの氏名ではなくこちら）
- * ・本人欄（休暇・遅刻早退申請書: 本人 / 交通費精算書: 本人印）には本人の印鑑を押す（本人が決めた文字。決めていなければ苗字）
+ * ・本人欄（休暇・遅刻早退申請書: 本人 / 交通費精算書・経費精算書: 本人印）には本人の印鑑を押す（本人が決めた文字。決めていなければ苗字）
  * ・確認済み・承認済みの書類は、確認の欄（勤務表: 確認印 / 休暇・遅刻早退申請書: 確認 / 交通費精算書: 検印）に
- *   確認した人の印鑑を押す。承認済みの書類は、承認欄に承認した人の印鑑も押す（未提出・確認前なら空）
+ *   確認した人の印鑑を押す（経費精算書も検印）。承認済みの書類は、承認欄に承認した人の印鑑も押す（未提出・確認前なら空）
  * ・作ったPDFは保存せずに返す（保存するか画面に表示するかは呼び出す側が決める）
  */
 import type { AttendanceRecord, PaidLeaveSettings, WorkSettings } from '../types/attendance';
@@ -20,6 +20,7 @@ import { printMonthlyAttendancePDF } from './attendancePdf';
 import { printWorkReport } from './pdf';
 import { printLeaveApplication, printLateEarlyApplication } from './applicationPdf';
 import { printTransportPDF } from './transportPdf';
+import { printExpenseApplication } from './expensePdf';
 import { printSkillSheet, printWorkHistory } from './skillPdf';
 import { skillAutoInfo } from './skillAuto';
 import { collectPdfs } from './pdfOutput';
@@ -42,7 +43,7 @@ export function makeMonthPdfs(
   const targets = new Set(docs);
   const p = loadUserProfile();
   const {
-    monthPrefix, leaveApplications, lateEarlyApplications, reportName, plRemaining, reportWeeks, skillProfile, skillName,
+    monthPrefix, leaveApplications, lateEarlyApplications, expenseApplications, reportName, plRemaining, reportWeeks, skillProfile, skillName,
   } = buildMonthDocs(year, month, records, transportRecords, workSettings, paidLeaveSettings);
 
   const subs = getSubmissionState().items;
@@ -90,6 +91,22 @@ export function makeMonthPdfs(
           actualTime: rec.actualTime,
           reason: rec.reason,
         }, p.employeeId, p.lastName, seals('lateEarly'));
+      }
+    }
+
+    if (targets.has('expense')) {
+      // 申請日がその月の経費精算書を、申請日の順に1件ずつ（領収書の写真はデータベースから読み込む）
+      const apps = expenseApplications
+        .filter((a) => a.applicationDate.startsWith(monthPrefix))
+        .sort((a, b) => a.applicationDate.localeCompare(b.applicationDate) || a.id.localeCompare(b.id));
+      const seen = new Map<string, number>();
+      for (const app of apps) {
+        const n = (seen.get(app.applicationDate) ?? 0) + 1;
+        seen.set(app.applicationDate, n);
+        await printExpenseApplication(
+          { applicationDate: app.applicationDate, name: reportName || app.name, items: app.items, notes: app.notes },
+          app.receipts, p.employeeId, p.lastName, seals('expense'), n > 1 ? `-${n}` : '',
+        );
       }
     }
 

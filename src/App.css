@@ -3226,3 +3226,129 @@ hr {
 .members-bulk-results li { margin: 4px 0; }
 .members-bulk-skipped { color: var(--text-muted); font-size: 13px; }
 .members-bulk-error { color: var(--danger-text); }
+
+/* 経費精算書: 明細の入力・領収書の写真 */
+.expense-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 16px;
+}
+.expense-item {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 12px 12px;
+}
+.expense-item-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.expense-item-no {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.expense-item-fields {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.expense-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.expense-field > span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.expense-field input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+.expense-field-wide { grid-column: span 2; }
+.expense-field-full { grid-column: 1 / -1; }
+.expense-items-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.expense-total { font-size: 14px; color: var(--text-muted); }
+.expense-total strong { font-size: 18px; color: var(--accent-text); margin-left: 6px; }
+.expense-receipts {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.expense-receipt-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.expense-receipt {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.expense-receipt img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  display: block;
+}
+.expense-receipt-loading {
+  font-size: 11px;
+  color: var(--text-faint);
+  text-align: center;
+  padding: 4px;
+}
+.expense-receipt-no {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+.expense-receipt-remove {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+@media (max-width: 600px) {
+  .expense-item-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .expense-field-wide { grid-column: 1 / -1; }
+}

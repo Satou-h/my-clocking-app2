@@ -4,7 +4,7 @@
 import { PDFDocument } from 'pdf-lib';
 import { drawImageFit, isLeaderSigned, markLeaderSigned, readSignAreas } from './pdfKit';
 
-// リーダーが押印する欄（勤務表: 確認印 / 休暇・遅刻早退申請書: 確認 / 交通費精算書: 検印）
+// リーダーが押印する欄（勤務表: 確認印 / 休暇・遅刻早退申請書: 確認 / 交通費精算書・経費精算書: 検印）
 const LEADER_LABELS = ['確認印', '確認', '検印'];
 
 export type StampResult =

@@ -5,6 +5,7 @@ import {
 import type { TransportRecord } from '../types/transport';
 import type { LeaveType, LeaveApplicationRecord, LateEarlyApplicationRecord } from '../types/application';
 import { LEAVE_LABELS } from '../types/application';
+import type { ExpenseApplicationRecord } from '../types/expense';
 import { isLateArrival, isEarlyDeparture } from './storage';
 import { getHolidayName } from './holidays';
 import type { WeekReportData } from './pdf';
@@ -305,6 +306,32 @@ export function checkSkillSheet(
     }
   }
   return { required: true, complete: issues.length === 0, missingDates: [], extraDates: [], issues };
+}
+
+// 経費精算書1枚の不備（画面の一覧と提出前のチェックで使う）
+export function checkExpenseApplication(a: ExpenseApplicationRecord): string[] {
+  const issues: string[] = [];
+  if (a.items.length === 0) issues.push('明細がありません');
+  a.items.forEach((i, n) => {
+    const missing = [
+      !i.date && '購入日', !i.item.trim() && '品名', !i.payee.trim() && '支払先',
+      !(i.amount > 0) && '金額', !i.reason.trim() && '事由',
+    ].filter(Boolean);
+    if (missing.length > 0) issues.push(`${n + 1}行目の${missing.join('・')}が入力されていません`);
+  });
+  if (a.receipts.length === 0) issues.push('領収書の写真がありません');
+  return issues;
+}
+
+// 経費精算書: 申請日がその月の申請書があれば提出する。どれにも不備がないこと
+export function checkExpenseApplications(apps: ExpenseApplicationRecord[], year: number, month: number): DocCompleteness {
+  const prefix = `${year}-${String(month).padStart(2, '0')}`;
+  const monthApps = apps
+    .filter((a) => a.applicationDate.startsWith(prefix))
+    .sort((a, b) => a.applicationDate.localeCompare(b.applicationDate));
+  const issues = monthApps.flatMap((a) =>
+    checkExpenseApplication(a).map((i) => `${fmtDateShort(a.applicationDate)}申請の経費精算書: ${i}`));
+  return { required: monthApps.length > 0, complete: issues.length === 0, missingDates: [], extraDates: [], issues };
 }
 
 const DOW_JA_SHORT = ['日', '月', '火', '水', '木', '金', '土'];

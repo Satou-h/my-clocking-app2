@@ -15,6 +15,7 @@ import type { AttendanceRecord, WorkSettings } from '../types/attendance';
 import { ATTENDANCE_TYPE_LABELS } from '../types/attendance';
 import Icon from './Icon';
 import SubmittedNotice from './SubmittedNotice';
+import ExpenseForm from './ExpenseForm';
 
 interface Props {
   records: AttendanceRecord[];
@@ -152,7 +153,7 @@ function confirmDiscard(dirty: boolean): boolean {
   return !dirty || window.confirm('入力中の内容が保存されていません。破棄してよろしいですか？');
 }
 
-type DocType = 'leave' | 'late_early';
+type DocType = 'leave' | 'late_early' | 'expense';
 
 export default function ApplicationDocumentsTab({ records, workSettings }: Props) {
   const [docType, setDocType] = useState<DocType>('leave');
@@ -422,10 +423,16 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
       <select value={month} onChange={(e) => setMonth(Number(e.target.value))} aria-label="月">
         {months.map((m) => <option key={m} value={m}>{m}月</option>)}
       </select>
-      <span className="hint hint-inline">勤務表から追加する候補と、保存済みの一覧をこの月で表示します</span>
+      <span className="hint hint-inline">
+        {docType === 'expense'
+          ? 'この月に申請した経費精算書を一覧に表示します'
+          : '勤務表から追加する候補と、保存済みの一覧をこの月で表示します'}
+      </span>
     </div>
   );
-  const monthNotice = <SubmittedNotice docs={[docType === 'leave' ? 'leave' : 'lateEarly']} year={year} month={month} />;
+  const monthNotice = (
+    <SubmittedNotice docs={[docType === 'leave' ? 'leave' : docType === 'expense' ? 'expense' : 'lateEarly']} year={year} month={month} />
+  );
 
   const unappliedBadge = (count: number) =>
     count > 0 && (
@@ -449,6 +456,12 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
           onClick={() => setDocType('late_early')}
         >
           遅早退申請書{unappliedBadge(unappliedLateEarlyCount)}
+        </div>
+        <div
+          className={`app-doc-menu-item ${docType === 'expense' ? 'active' : ''}`}
+          onClick={() => setDocType('expense')}
+        >
+          経費精算書
         </div>
       </div>
 
@@ -637,6 +650,16 @@ export default function ApplicationDocumentsTab({ records, workSettings }: Props
               )}
             </div>
           </>
+        )}
+
+        {docType === 'expense' && (
+          <ExpenseForm
+            year={year}
+            month={month}
+            onShowMonth={(y, m) => { setYear(y); setMonth(m); }}
+            monthFilter={monthFilter}
+            monthNotice={monthNotice}
+          />
         )}
 
         {docType === 'late_early' && (

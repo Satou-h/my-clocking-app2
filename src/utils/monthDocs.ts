@@ -7,10 +7,10 @@ import type { TransportRecord } from '../types/transport';
 import { DOC_KEYS, DOC_LABELS, type DocKey } from '../types/document';
 import {
   loadUserProfile, calcPaidLeaveRemaining, loadLeaveApplications, loadLateEarlyApplications,
-  loadSkillProfile, calcSiteWorkMinutes, getWorkLocation,
+  loadSkillProfile, calcSiteWorkMinutes, getWorkLocation, loadExpenseApplications,
 } from './storage';
 import {
-  checkMonthCompleteness, withPaidLeaveCheck, withNameCheck, checkWorkReport, checkSkillSheet,
+  checkMonthCompleteness, withPaidLeaveCheck, withNameCheck, checkWorkReport, checkSkillSheet, checkExpenseApplications,
   type DocCompleteness,
 } from './completeness';
 import { loadAllWeeks, loadName } from './workReport';
@@ -57,6 +57,7 @@ export function buildMonthDocs(
 ) {
   const leaveApplications = loadLeaveApplications();
   const lateEarlyApplications = loadLateEarlyApplications();
+  const expenseApplications = loadExpenseApplications();
 
   const completeness = checkMonthCompleteness(
     year, month, records, transportRecords,
@@ -87,6 +88,10 @@ export function buildMonthDocs(
       ? withNameCheck(completeness.leaveApplication, reportName) : completeness.leaveApplication,
     lateEarly: completeness.lateEarlyApplication.required
       ? withNameCheck(completeness.lateEarlyApplication, reportName) : completeness.lateEarlyApplication,
+    expense: (() => {
+      const doc = checkExpenseApplications(expenseApplications, year, month);
+      return doc.required ? withNameCheck(doc, reportName) : doc;
+    })(),
     workReport,
     skillSheet,
     workHistory,
@@ -117,6 +122,7 @@ export function buildMonthDocs(
     monthPrefix,
     leaveApplications,
     lateEarlyApplications,
+    expenseApplications,
     reportName,
     plRemaining,
     reportWeeks,

@@ -4,6 +4,7 @@ import type { TransportRecord } from '../types/transport';
 import type { SkillEntry, Certification, SkillSheetProfile, WorkHistoryEntry } from '../types/skill';
 import { DEFAULT_SKILL_SHEET_PROFILE } from '../types/skill';
 import type { LeaveApplicationRecord, LateEarlyApplicationRecord } from '../types/application';
+import type { ExpenseApplicationRecord } from '../types/expense';
 import { trackedWrite, type CollectionId } from './syncHooks';
 import { memoryStore } from './memoryStore';
 
@@ -20,6 +21,7 @@ const CERTIFICATIONS_KEY = 'clocking_certifications';
 const WORK_HISTORY_KEY = 'clocking_work_history';
 const LEAVE_APPLICATIONS_KEY = 'clocking_leave_applications';
 const LATE_EARLY_APPLICATIONS_KEY = 'clocking_late_early_applications';
+const EXPENSE_APPLICATIONS_KEY = 'clocking_expense_applications';
 
 // 保存した内容をデータベース（Supabase）へ送るよう同期処理に知らせる
 function setTracked(collection: CollectionId, key: string, value: unknown): void {
@@ -221,6 +223,28 @@ export function upsertLateEarlyApplication(record: LateEarlyApplicationRecord): 
 
 export function deleteLateEarlyApplication(id: string): void {
   saveLateEarlyApplications(loadLateEarlyApplications().filter((r) => r.id !== id));
+}
+
+export function loadExpenseApplications(): ExpenseApplicationRecord[] {
+  try {
+    const raw = memoryStore.getItem(EXPENSE_APPLICATIONS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveExpenseApplications(records: ExpenseApplicationRecord[]): void {
+  setTracked('expense', EXPENSE_APPLICATIONS_KEY, records);
+}
+
+export function upsertExpenseApplication(record: ExpenseApplicationRecord): void {
+  const next = loadExpenseApplications().filter((r) => r.id !== record.id);
+  saveExpenseApplications([...next, record]);
+}
+
+export function deleteExpenseApplication(id: string): void {
+  saveExpenseApplications(loadExpenseApplications().filter((r) => r.id !== id));
 }
 
 // ── 有給残日数（月度ごと）──────────────────────────────────────────────────────

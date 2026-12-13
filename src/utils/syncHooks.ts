@@ -7,7 +7,7 @@
 
 // 同期の単位（Supabase のテーブルに対応）
 export type CollectionId =
-  | 'attendance' | 'transport' | 'paidLeave' | 'leave' | 'lateEarly' | 'workReport' | 'skill' | 'profile';
+  | 'attendance' | 'transport' | 'paidLeave' | 'leave' | 'lateEarly' | 'expense' | 'workReport' | 'skill' | 'profile';
 
 type Tracker = (collection: CollectionId, write: () => void) => void;
 

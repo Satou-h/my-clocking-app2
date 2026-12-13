@@ -2,7 +2,7 @@
  * editLogs.ts — 「修正の記録」（リーダー・管理者がメンバーのデータを修正した記録）
  *
  * ・記録はデータベースのトリガー（private.record_review_edit）が edit_logs に書く。アプリは読むだけ
- *   （提出の前後にかかわらず、本人以外が勤怠・交通費・申請書類・作業報告書・スキル表を変えたときに残る）
+ *   （提出の前後にかかわらず、本人以外が勤怠・交通費・申請書類・経費精算書・作業報告書・スキル表を変えたときに残る）
  * ・本人は自分のデータへの修正、リーダー・管理者は全員分を読める（RLS で制限）
  * ・同じ人が同じ行を続けて直した分は、データベースで1件にまとめてある（変更前は最初の内容、変更後は最後の内容）
  * ・読み込んだ記録は画面にだけ持つ（端末には保存しない）
@@ -251,6 +251,37 @@ const LATE_EARLY_FIELDS: FieldDef[] = [
   { key: 'name', label: '氏名' },
 ];
 
+const yenText = (v: unknown) => (v == null || v === '' ? '' : `${Number(v).toLocaleString('ja-JP')}円`);
+
+const EXPENSE_ITEM_FIELDS: FieldDef[] = [
+  { key: 'date', label: '購入日', format: fmtDate },
+  { key: 'item', label: '品名' },
+  { key: 'payee', label: '支払先' },
+  { key: 'amount', label: '金額', format: yenText },
+  { key: 'reason', label: '事由' },
+];
+
+// 経費精算書: 明細は行ごと、領収書の写真は枚数の増減だけを出す
+function diffExpense(before: Row | null, after: Row | null): EditChange[] {
+  const count = (r: Row | null) => (r && Array.isArray(r.receipts) ? r.receipts.length : 0);
+  const receipts: EditChange[] = [];
+  if (before && after) {
+    if (JSON.stringify(before.receipts) !== JSON.stringify(after.receipts)) {
+      receipts.push({ label: '領収書の写真', before: `${count(before)}枚`, after: `${count(after)}枚` });
+    }
+  } else if (after && count(after) > 0) {
+    receipts.push({ label: '領収書の写真', after: `${count(after)}枚` });
+  } else if (before && count(before) > 0) {
+    receipts.push({ label: '領収書の写真', before: `${count(before)}枚` });
+  }
+  return [
+    ...diffFields(before, after, [{ key: 'application_date', label: '申請日', format: fmtDate }]),
+    ...diffList(before?.items, after?.items, '明細', EXPENSE_ITEM_FIELDS, (i) => str(i.item)),
+    ...diffFields(before, after, [{ key: 'notes', label: '備考' }, { key: 'name', label: '氏名' }]),
+    ...receipts,
+  ];
+}
+
 const WEEK_FIELD_LABELS: Record<keyof typeof EMPTY_WEEK, string> = {
   tools: '開発言語/ツール/作業工程',
   conditionFirst: '前半の体調',
@@ -327,6 +358,13 @@ const TABLES: Record<string, TableDef> = {
   transport_records: simple('交通費', (r) => [fmtDate(r.trip_date), str(r.destination)].filter(Boolean).join(' '), TRANSPORT_FIELDS),
   leave_applications: simple('休暇申請書', (r) => `${fmtDate(r.application_date)}の申請`, LEAVE_FIELDS),
   late_early_applications: simple('遅刻早退申請書', (r) => `${fmtDate(r.target_date)}の${str(r.kind)}`, LATE_EARLY_FIELDS),
+  expense_applications: {
+    label: '経費精算書', subject: (r) => `${fmtDate(r.application_date)}の申請`,
+    diff: (b, a) => [
+      ...diffExpense(b, a),
+      ...diffRest(b, a, ['application_date', 'items', 'notes', 'name', 'receipts']),
+    ],
+  },
   work_reports: {
     label: '作業報告書', subject: fmtYearMonth,
     diff: (b, a) => [...diffWorkReport(b, a), ...diffRest(b, a, ['year', 'month', 'weeks', 'summary'])],

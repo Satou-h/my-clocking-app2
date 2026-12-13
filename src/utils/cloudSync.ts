@@ -25,7 +25,7 @@ import type { DocKey } from '../types/document';
 import {
   loadRecords, saveRecords, loadTransportRecords, saveTransportRecords,
   loadPaidLeaveSettings, savePaidLeaveSettings, loadLeaveApplications, saveLeaveApplications,
-  loadLateEarlyApplications, saveLateEarlyApplications,
+  loadLateEarlyApplications, saveLateEarlyApplications, loadExpenseApplications, saveExpenseApplications,
   loadSkillProfile, saveSkillProfile, loadSkillEntries, saveSkillEntries,
   loadCertifications, saveCertifications, loadWorkHistory, saveWorkHistory,
   loadUserProfile, saveUserProfile, loadWorkSettings, saveWorkSettings,
@@ -39,6 +39,7 @@ import type { WeekReportData } from './pdf';
 import type { AttendanceRecord, AttendanceType, PaidLeaveSettings, WorkLocation } from '../types/attendance';
 import { DEFAULT_WORK_SETTINGS } from '../types/attendance';
 import type { TransportRecord } from '../types/transport';
+import type { ExpenseApplicationRecord, ExpenseItem } from '../types/expense';
 import type { LeaveApplicationRecord, LateEarlyApplicationRecord, LeaveDateEntry } from '../types/application';
 import type { SkillEntry, Certification, SkillSheetProfile, WorkHistoryEntry } from '../types/skill';
 import { DEFAULT_SKILL_SHEET_PROFILE } from '../types/skill';
@@ -185,6 +186,8 @@ interface CollectionDef<T> {
   empty?: T;
   // 「データがある」と数えるか（空の月の作業報告書などは数えない）
   hasContent?(item: T): boolean;
+  // データベースにまだ表がないことがある（後から足した表）。ないときは読み込みを空として扱う
+  optional?: boolean;
 }
 
 interface Collection {
@@ -200,6 +203,7 @@ interface Collection {
   canon(row: Row): Row;
   empty: Row | null;
   hasContent(row: Row): boolean;
+  optional: boolean;
 }
 
 function define<T>(def: CollectionDef<T>): Collection {
@@ -212,6 +216,7 @@ function define<T>(def: CollectionDef<T>): Collection {
     canon: (row) => def.to(def.from(row)),
     empty,
     hasContent: (row) => (empty ? stableStringify(row) !== stableStringify(empty) : (def.hasContent?.(def.from(row)) ?? true)),
+    optional: def.optional ?? false,
   };
 }
 
@@ -362,6 +367,43 @@ const lateEarly = define<LateEarlyApplicationRecord>({
     actualTime: str(row.actual_time),
     reason: str(row.reason),
   }),
+});
+
+// 経費精算書の明細（様式どおり最大6行）。金額は 0 以上の整数
+function normalizeExpenseItem(v: unknown): ExpenseItem {
+  const o = obj(v);
+  return {
+    id: str(o.id),
+    date: str(o.date),
+    item: str(o.item),
+    payee: str(o.payee),
+    amount: clampInt(o.amount, 0, 2147483647),
+    reason: str(o.reason),
+  };
+}
+
+const expense = define<ExpenseApplicationRecord>({
+  id: 'expense', table: 'expense_applications', label: '経費精算書',
+  columns: ['id', 'application_date', 'name', 'items', 'notes', 'receipts'],
+  order: ['application_date', 'id'], keyCols: ['id'], conflict: 'id',
+  items: loadExpenseApplications, setItems: saveExpenseApplications,
+  to: (a) => ({
+    id: a.id,
+    application_date: dateOrNull(a.applicationDate),
+    name: a.name ?? '',
+    items: arr<unknown>(a.items).slice(0, 6).map(normalizeExpenseItem),
+    notes: a.notes ?? '',
+    receipts: arr<unknown>(a.receipts).filter((r): r is string => typeof r === 'string' && r !== ''),
+  }),
+  from: (row) => ({
+    id: str(row.id),
+    applicationDate: str(row.application_date),
+    name: str(row.name),
+    items: arr<unknown>(row.items).map(normalizeExpenseItem),
+    notes: str(row.notes),
+    receipts: arr<unknown>(row.receipts).filter((r): r is string => typeof r === 'string' && r !== ''),
+  }),
+  optional: true,
 });
 
 interface MonthReport { year: number; month: number; weeks: WeekReportData[]; summary: string }
@@ -523,7 +565,7 @@ export function applyOwnProfile(p: {
   setState({}); // 画面に社員情報を読み直させる
 }
 
-const COLLECTIONS: Collection[] = [profile, skill, paidLeave, attendance, transport, leave, lateEarly, workReport];
+const COLLECTIONS: Collection[] = [profile, skill, paidLeave, attendance, transport, leave, lateEarly, expense, workReport];
 const BY_ID = Object.fromEntries(COLLECTIONS.map((c) => [c.id, c])) as Record<CollectionId, Collection>;
 
 function keyOf(c: Collection, row: Row): string {
@@ -679,6 +721,8 @@ function periodsOfRow(c: Collection, row: Row): { doc: DocKey; year: number; mon
     case 'paidLeave': return [{ doc: 'attendance', year: Number(row.year), month: Number(row.month) }];
     case 'transport': return byDate('transport', row.trip_date);
     case 'lateEarly': return byDate('lateEarly', row.target_date);
+    // 経費精算書は申請日の月の書類
+    case 'expense': return byDate('expense', row.application_date);
     // 休暇申請書は取得日のどれか1日でも提出済みの月なら変更できない
     case 'leave': return arr<unknown>(row.date_entries).flatMap((e) => byDate('leave', obj(e).date));
     case 'workReport': return [{ doc: 'workReport', year: Number(row.year), month: Number(row.month) }];
@@ -783,6 +827,7 @@ function normalizeIds() {
   fixIds(loadTransportRecords, saveTransportRecords);
   fixIds(loadLeaveApplications, saveLeaveApplications);
   fixIds(loadLateEarlyApplications, saveLateEarlyApplications);
+  fixIds(loadExpenseApplications, saveExpenseApplications);
 }
 
 function fixIds<T extends { id: string }>(load: () => T[], save: (items: T[]) => void) {
@@ -836,6 +881,8 @@ async function fetchTable(c: Collection, uid: string): Promise<Row[]> {
     let q = supabase.from(c.table).select(c.columns.join(',')).eq('user_id', uid);
     for (const col of c.order) q = q.order(col, { ascending: true });
     const { data, error } = await q.range(from, from + PAGE - 1);
+    // 後から足した表がまだデータベースにない（SQL を当てる前）。ほかのデータは使えるよう、空として読み込む
+    if (error && c.optional && (error.code === '42P01' || error.code === 'PGRST205')) return [];
     if (error) throw new Error(describe(error));
     const page = (data ?? []) as unknown as Row[];
     rows.push(...page);
@@ -1141,7 +1188,7 @@ function summarize(rowsOf: (c: Collection) => Row[]): DataCounts {
   const counts = {
     attendance: count(attendance),
     transport: count(transport),
-    applications: count(leave, lateEarly),
+    applications: count(leave, lateEarly, expense),
     workReports: count(workReport),
     others: count(profile, skill, paidLeave) > 0,
   };
@@ -1299,6 +1346,12 @@ async function switchData(target: string, viewing: ViewingMember | null): Promis
   } catch (e) {
     return errorText(e);
   }
+}
+
+// 開いているデータの持ち主の ID（自分のデータなら自分。ログインしていなければ null）
+// 領収書の写真を、データの持ち主のフォルダに置くために使う
+export function dataOwnerId(): string | null {
+  return uid ? viewAs ?? uid : null;
 }
 
 // 部下のデータを開く。できなかったときは理由を返す
