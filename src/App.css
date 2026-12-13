@@ -471,7 +471,6 @@ a { color: var(--accent-text); }
 /* Card base */
 .attendance-form,
 .attendance-list,
-.csv-import,
 .transport-tab,
 .work-settings-form,
 .app-doc-tab,
@@ -1171,8 +1170,6 @@ h3 {
 .td-total-label { text-align: right; color: var(--text-muted); font-size: 13px; }
 .td-total-amount { font-size: 15px; color: var(--text); }
 
-/* CSV */
-.csv-section { margin-bottom: 8px; }
 .hint {
   color: var(--text-muted);
   font-size: 13px;
@@ -1185,53 +1182,6 @@ h3 {
   border-radius: 4px;
   font-family: monospace;
 }
-.csv-errors {
-  background: var(--danger-soft);
-  border: 1px solid var(--danger-border);
-  border-radius: 6px;
-  padding: 12px;
-  margin-bottom: 12px;
-  font-size: 13px;
-  color: var(--danger-text);
-}
-.csv-errors ul { margin: 6px 0 0; padding-left: 20px; }
-.csv-preview { margin-top: 16px; }
-.preview-table { max-height: 260px; display: block; overflow-y: auto; }
-
-/* QR コード */
-.qr-display { margin-top: 12px; }
-.qr-image   { display: block; width: 220px; height: 220px; border: 1px solid var(--border); border-radius: 8px; }
-.qr-scanner { margin-top: 12px; text-align: center; }
-.qr-video   { width: 100%; max-width: 320px; border-radius: 8px; display: block; margin: 0 auto; }
-
-/* じゅもん */
-.jumon-display { margin-top: 12px; }
-.jumon-text {
-  font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
-  font-size: 18px;
-  line-height: 2;
-  letter-spacing: 0.05em;
-  background: var(--surface-2);
-  border: 2px solid var(--purple-fg);
-  border-radius: var(--radius);
-  padding: 16px 20px;
-  color: var(--text);
-  white-space: pre;
-  user-select: all;
-}
-.jumon-input {
-  width: 100%;
-  max-width: 600px;
-  font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
-  font-size: 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--input-bg);
-  color: var(--text);
-  resize: vertical;
-}
-
 hr {
   border: none;
   border-top: 1px solid var(--border-soft);
@@ -2358,7 +2308,6 @@ hr {
   /* カード */
   .attendance-form,
   .attendance-list,
-  .csv-import,
   .transport-tab,
   .work-settings-form,
   .app-doc-tab,
@@ -2753,7 +2702,6 @@ hr {
 .hint-inline { margin: 0; font-size: 12px; }
 .bullet-list { margin: 0 0 6px; padding-left: 20px; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.td-more { text-align: center; color: var(--text-faint); }
 .form-row-top { align-items: flex-start; }
 .form-row-top > label { padding-top: 8px; }
 .notice-banner .btn-link { white-space: nowrap; }

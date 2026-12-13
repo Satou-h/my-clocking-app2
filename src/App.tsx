@@ -7,14 +7,11 @@ import {
   loadWorkSettings, saveWorkSettings,
   loadTransportRecords, saveTransportRecords,
   loadUserProfile, hasSealText,
-  findPaidLeaveSetting,
 } from './utils/storage';
 import AttendanceForm from './components/AttendanceForm';
 import AttendanceList from './components/AttendanceList';
-import TransferTab from './components/TransferTab';
 import MonthStatus from './components/MonthStatus';
 import Icon, { type IconName } from './components/Icon';
-import type { TransferMeta } from './utils/transfer';
 import { getSubmitStatus } from './utils/submitStatus';
 import { loadName } from './utils/workReport';
 import WorkSettingsForm from './components/WorkSettingsForm';
@@ -34,7 +31,7 @@ import { fetchMyRole, type MemberRole } from './utils/members';
 import { clearReviewMembers, countPendingMembers, refreshReviewMembers, useReviewMembers } from './utils/review';
 import './App.css';
 
-type Tab = 'input' | 'list' | 'transfer' | 'transport' | 'settings' | 'documents' | 'report' | 'skill' | 'bulk' | 'seal'
+type Tab = 'input' | 'list' | 'transport' | 'settings' | 'documents' | 'report' | 'skill' | 'bulk' | 'seal'
   | 'submit' | 'review' | 'editLog' | 'members'
   // スマホの下タブ「提出」「その他」から開くメニュー画面
   | 'menu-submit' | 'menu-more';
@@ -64,7 +61,6 @@ const NAV_GROUPS: { id: NavGroupId; label: string; items: { key: Tab; label: str
   {
     id: 'more', label: 'その他', items: [
       { key: 'seal', label: '印鑑', icon: 'seal', desc: '印鑑の文字の設定・好きな場所に押す・リーダーの検印' },
-      { key: 'transfer', label: 'QR/カナコード', icon: 'qr', desc: '別の端末へデータを移す' },
       { key: 'members', label: 'ユーザー管理', icon: 'users', desc: 'アカウントの作成・社員情報と役割の設定（管理者のみ）' },
       { key: 'settings', label: '設定', icon: 'settings', desc: 'クラウド保存・パスワード・社員情報・基準時間・テーマ' },
     ],
@@ -76,7 +72,7 @@ const ADMIN_TABS: Tab[] = ['members'];
 // 上長・管理者だけに出すメニュー
 const REVIEWER_TABS: Tab[] = ['review'];
 // 部下のデータを開いている間は出さないメニュー（本人の社員情報などは本人だけが変更する。検印はリーダー自身の印鑑で行う）
-const MEMBER_MODE_HIDDEN: Tab[] = ['review', 'members', 'settings', 'transfer', 'seal'];
+const MEMBER_MODE_HIDDEN: Tab[] = ['review', 'members', 'settings', 'seal'];
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('input');
@@ -231,45 +227,6 @@ export default function App() {
     const next = transportRecords.filter((r) => r.id !== id);
     setTransportRecords(next);
     saveTransportRecords(next);
-  }
-
-  // 取り込んだ日付の勤怠だけ上書きし、ほかの日は残す（既存のデータをまとめて消す取り込みはできない）
-  function handleImport(imported: AttendanceRecord[]) {
-    const existingDates = new Map(records.map((r) => [r.date, r]));
-    const merged = [...records];
-    for (const r of imported) {
-      const existing = existingDates.get(r.date);
-      if (existing) {
-        const idx = merged.findIndex((x) => x.id === existing.id);
-        merged[idx] = { ...r, id: existing.id };
-      } else {
-        merged.push(r);
-      }
-    }
-    persistRecords(merged);
-    setTab('list');
-  }
-
-  // QR / カナコードで受け取った基準時間・有給残日数を反映（含まれている項目のみ上書き）
-  // 社員番号・苗字・氏名もコードに含まれるが、管理者が「ユーザー管理」で設定するものなので取り込まない
-  function handleImportMeta(meta: TransferMeta, year: number, month: number) {
-    // 有給残日数は転送元の対象月の設定として保存する
-    if (meta.paidLeaveDays !== undefined) {
-      const existing = findPaidLeaveSetting(paidLeave, year, month);
-      handleSavePaidLeave([...paidLeave.filter((s) => s !== existing), { year, month, totalDays: meta.paidLeaveDays }]);
-    }
-    if (meta.workSettings) handleSaveWorkSettings({ ...workSettings, ...meta.workSettings });
-  }
-
-  function handleImportTransport(imported: TransportRecord[]) {
-    // 1日に複数件の交通費があり得るため、取り込んだ日付の既存データはその日ごと置き換える
-    // （同じデータを繰り返し取り込んでも重複しない。ほかの日は残す）
-    const importedDates = new Set(imported.map((r) => r.date));
-    const next = [...transportRecords.filter((r) => !importedDates.has(r.date)), ...imported]
-      .sort((a, b) => a.date.localeCompare(b.date));
-    setTransportRecords(next);
-    saveTransportRecords(next);
-    setTab('transport');
   }
 
   function openTab(key: Tab) {
@@ -526,18 +483,6 @@ export default function App() {
         )}
         {tab === 'seal' && tabVisible('seal') && (
           <SealTab lastName={userProfile.lastName} />
-        )}
-        {tab === 'transfer' && tabVisible('transfer') && (
-          <TransferTab
-            records={records}
-            transportRecords={transportRecords}
-            onImport={handleImport}
-            onImportTransport={handleImportTransport}
-            workSettings={workSettings}
-            userProfile={userProfile}
-            paidLeaveSettings={paidLeave}
-            onImportMeta={handleImportMeta}
-          />
         )}
         {tab === 'members' && tabVisible('members') && (
           <MembersTab
