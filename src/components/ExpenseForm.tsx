@@ -187,7 +187,6 @@ export default function ExpenseForm({ year, month, onShowMonth, monthFilter, mon
       else if (Number.isNaN(parseAmount(i.amount))) problems.push(`${n + 1}行目: 金額は数字で入力してください`);
     });
     if (problems.length > 0) { alert(problems.join('\n')); return; }
-    if (receipts.length === 0 && !window.confirm('領収書の写真がありません。このまま保存しますか？（提出するまでに追加してください）')) return;
 
     const record: ExpenseApplicationRecord = {
       id: currentId,
