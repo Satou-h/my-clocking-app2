@@ -319,7 +319,6 @@ export function checkExpenseApplication(a: ExpenseApplicationRecord): string[] {
     ].filter(Boolean);
     if (missing.length > 0) issues.push(`${n + 1}行目の${missing.join('・')}が入力されていません`);
   });
-  if (a.receipts.length === 0) issues.push('領収書の写真がありません');
   return issues;
 }
 
