@@ -33,12 +33,13 @@ import './App.css';
 
 type Tab = 'input' | 'list' | 'transport' | 'settings' | 'documents' | 'report' | 'skill' | 'bulk' | 'seal'
   | 'submit' | 'review' | 'editLog' | 'members'
-  // スマホの下タブ「提出」「その他」から開くメニュー画面
-  | 'menu-submit' | 'menu-more';
+  // スマホの下タブ「書類」「提出」「その他」から開くメニュー画面
+  | 'menu-docs' | 'menu-submit' | 'menu-more';
 
-type NavGroupId = 'daily' | 'submit' | 'more';
+type NavGroupId = 'daily' | 'docs' | 'submit' | 'manage' | 'more';
 
-// 使う流れ（毎日 → 月末 → たまに）でメニューを分ける
+// 使う流れ（毎日の入力 → 書類を作る → 月末に出す → メンバーの管理 → たまに）でメニューを分ける。
+// スマホの下タブは「勤怠（入力・一覧）」「交通費」「書類」「提出」「その他（管理を含む）」の5つ
 const NAV_GROUPS: { id: NavGroupId; label: string; items: { key: Tab; label: string; icon: IconName; desc?: string }[] }[] = [
   {
     id: 'daily', label: '日々の入力', items: [
@@ -48,23 +49,37 @@ const NAV_GROUPS: { id: NavGroupId; label: string; items: { key: Tab; label: str
     ],
   },
   {
-    id: 'submit', label: '月末の提出', items: [
+    id: 'docs', label: '書類の作成', items: [
       { key: 'report', label: '作業報告', icon: 'report', desc: '週ごとの作業内容と月のまとめ' },
       { key: 'documents', label: '申請書類', icon: 'form', desc: '休暇申請書・遅刻早退申請書・経費精算書' },
       { key: 'skill', label: 'スキル表', icon: 'user', desc: 'スキル・資格・職務経歴' },
-      { key: 'bulk', label: 'ダウンロード', icon: 'download', desc: '提出書類を選んでPDF出力（管理者は複数人分をまとめて）' },
+    ],
+  },
+  {
+    id: 'submit', label: '月末の提出', items: [
       { key: 'submit', label: '提出', icon: 'send', desc: '書類を選んで提出・提出状況の確認' },
-      { key: 'review', label: 'メンバーの提出', icon: 'inbox', desc: 'メンバーの提出状況の確認・書類の修正（リーダー・管理者のみ）' },
+      { key: 'bulk', label: 'ダウンロード', icon: 'download', desc: '提出書類を選んでPDF出力（管理者は複数人分をまとめて）' },
       { key: 'editLog', label: '修正の記録', icon: 'history', desc: 'リーダー・管理者が書類を修正した記録' },
+    ],
+  },
+  {
+    id: 'manage', label: '管理', items: [
+      { key: 'review', label: 'メンバーの提出', icon: 'inbox', desc: 'メンバーの提出状況の確認・書類の修正（リーダー・管理者のみ）' },
+      { key: 'members', label: 'ユーザー管理', icon: 'users', desc: 'アカウントの作成・社員情報と役割の設定（管理者のみ）' },
     ],
   },
   {
     id: 'more', label: 'その他', items: [
       { key: 'seal', label: '印鑑', icon: 'seal', desc: '印鑑の文字の設定・好きな場所に押す・リーダーの検印' },
-      { key: 'members', label: 'ユーザー管理', icon: 'users', desc: 'アカウントの作成・社員情報と役割の設定（管理者のみ）' },
       { key: 'settings', label: '設定', icon: 'settings', desc: 'クラウド保存・パスワード・社員情報・基準時間・テーマ' },
     ],
   },
+];
+
+// スマホの下タブ「勤怠」の画面の上に出す切り替え
+const ATTENDANCE_VIEWS: { key: Tab; label: string }[] = [
+  { key: 'input', label: '入力' },
+  { key: 'list', label: '一覧' },
 ];
 
 // 管理者だけに出すメニュー
@@ -288,15 +303,24 @@ export default function App() {
     );
   }
 
-  const bottomItems: { key: Tab | 'back'; label: string; icon: IconName; active: boolean; count?: number }[] = [
-    { key: 'input', label: '入力', icon: 'pen', active: tab === 'input' },
-    { key: 'list', label: '一覧', icon: 'calendar', active: tab === 'list' },
+  const attendanceActive = ATTENDANCE_VIEWS.some((v) => v.key === tab);
+  const bottomItems: { key: Tab | 'back'; label: string; icon: IconName; active: boolean; count?: number; countLabel?: string }[] = [
+    { key: 'input', label: '勤怠', icon: 'clock', active: attendanceActive },
     { key: 'transport', label: '交通費', icon: 'train', active: tab === 'transport' },
-    { key: 'menu-submit', label: '提出', icon: 'download', active: tab === 'menu-submit' || groupOfTab === 'submit', count: viewing ? undefined : pendingCount },
+    { key: 'menu-docs', label: '書類', icon: 'report', active: tab === 'menu-docs' || groupOfTab === 'docs' },
+    {
+      key: 'menu-submit', label: '提出', icon: 'send', active: tab === 'menu-submit' || groupOfTab === 'submit',
+      count: viewing ? undefined : pendingCount, countLabel: `未対応 ${pendingCount}件`,
+    },
     // 部下のデータを開いている間は「その他」の代わりに、自分のデータに戻るボタンを出す
     viewing
       ? { key: 'back', label: '戻る', icon: 'back', active: false }
-      : { key: 'menu-more', label: 'その他', icon: 'more', active: tab === 'menu-more' || groupOfTab === 'more' },
+      : {
+        key: 'menu-more', label: 'その他', icon: 'more',
+        active: tab === 'menu-more' || groupOfTab === 'more' || groupOfTab === 'manage',
+        // 「メンバーの提出」の対応待ち（リーダー・管理者のみ）
+        count: reviewPendingCount, countLabel: `メンバーの提出の対応待ち ${reviewPendingCount}人`,
+      },
   ];
   // 設定画面は部下のデータを開いている間は出さない
   const openSettings = () => { if (!viewing) openTab('settings'); };
@@ -394,8 +418,24 @@ export default function App() {
             <button type="button" className="btn-link" onClick={() => openTab('seal')}>設定する</button>
           </div>
         )}
+        {tab === 'menu-docs' && renderMenuList('docs')}
         {tab === 'menu-submit' && renderMenuList('submit')}
-        {tab === 'menu-more' && renderMenuList('more')}
+        {tab === 'menu-more' && <>{renderMenuList('manage')}{renderMenuList('more')}</>}
+        {attendanceActive && (
+          <nav className="segmented attendance-switch" aria-label="勤怠の入力と一覧の切り替え">
+            {ATTENDANCE_VIEWS.map((v) => (
+              <button
+                key={v.key}
+                type="button"
+                className={`segmented-item ${tab === v.key ? 'active' : ''}`}
+                aria-current={tab === v.key ? 'page' : undefined}
+                onClick={() => openTab(v.key)}
+              >
+                {v.label}
+              </button>
+            ))}
+          </nav>
+        )}
         {tab === 'input' && (
           <div className="input-layout">
             <AttendanceForm
@@ -518,7 +558,7 @@ export default function App() {
           >
             <Icon name={item.icon} size={22} />
             {item.label}
-            {!!item.count && <span className="bottom-nav-count" aria-label={`未対応 ${item.count}件`}>{item.count}</span>}
+            {!!item.count && <span className="bottom-nav-count" aria-label={item.countLabel}>{item.count}</span>}
           </button>
         ))}
       </nav>
